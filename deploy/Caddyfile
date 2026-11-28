@@ -1,0 +1,5 @@
+# Replace with your free DuckDNS or custom domain pointing to your Oracle VM public IP
+# Example: stockpulse-bot.duckdns.org
+{$DOMAIN_NAME:localhost} {
+	reverse_proxy whatsapp:3000
+}

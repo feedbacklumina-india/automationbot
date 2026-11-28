@@ -1,0 +1,16 @@
+[Unit]
+Description=StockPulse WhatsApp Baileys Service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/opt/stockpulse/whatsapp-service
+ExecStart=/usr/bin/node /opt/stockpulse/whatsapp-service/src/index.js
+Restart=always
+RestartSec=10
+Environment=NODE_ENV=production
+
+[Install]
+WantedBy=multi-user.target

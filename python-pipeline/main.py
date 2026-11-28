@@ -1,0 +1,143 @@
+"""Main entrypoint for StockPulse News Bot Python intelligence pipeline."""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import List
+
+from config import Settings, get_settings
+from processing import NewsAnalyzer, NewsDeduplicator, NewsFilter, NewsRanker
+from reporting import ReportFormatter, WhatsAppReportSender
+from scrapers import BseAnnouncementsScraper, NseAnnouncementsScraper, RawArticle, RssNewsScraper
+from storage import StockPulseDB
+
+
+def configure_logging(level: str) -> None:
+    logging.basicConfig(
+        level=getattr(logging, level.upper(), logging.INFO),
+        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    )
+
+
+def run_pipeline(
+    settings: Settings,
+    dry_run: bool = False,
+    skip_nse: bool = False,
+    skip_bse: bool = False,
+    save_report_path: Path | None = None,
+) -> int:
+    logger = logging.getLogger("stockpulse.main")
+    db = StockPulseDB(settings.db_path)
+
+    # Stage 1: Collect news
+    raw_articles: List[RawArticle] = []
+    if not skip_nse:
+        raw_articles.extend(NseAnnouncementsScraper(settings).fetch())
+    if not skip_bse:
+        raw_articles.extend(BseAnnouncementsScraper(settings).fetch())
+    raw_articles.extend(RssNewsScraper(settings).fetch())
+
+    logger.info("Stage 1 complete: collected %d raw items", len(raw_articles))
+
+    # Stage 2: Filter noise & stale articles
+    filtered = NewsFilter(settings).filter_articles(raw_articles)
+
+    # Stage 2b / 4b: Deduplicate across sources & recent history
+    prev_urls, prev_titles = db.get_recently_sent(days=3)
+    unique_articles = NewsDeduplicator().deduplicate(
+        filtered,
+        previously_sent_urls=prev_urls,
+        previously_sent_titles=prev_titles,
+    )
+
+    # Stage 3: Analyse news locally
+    analyzed = NewsAnalyzer().analyze_many(unique_articles)
+
+    # Stage 4: Rank & select top 10-12 stories
+    selected = NewsRanker(settings).select_top_stories(analyzed)
+
+    # Stage 5: Generate daily report
+    now_ist = datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)
+    report_date_iso = now_ist.strftime("%Y-%m-%d")
+
+    formatter = ReportFormatter()
+    report_text, metadata = formatter.format_daily_brief(selected)
+    individual_messages = None
+    if settings.send_mode == "one-by-one":
+        individual_messages, _ = formatter.format_daily_brief_messages(selected)
+
+    selected_urls = {item.article.url for item in selected}
+    db.save_articles(analyzed, selected_urls=selected_urls, report_date=report_date_iso)
+    report_id = db.save_report(
+        report_date=report_date_iso,
+        story_count=len(selected),
+        report_text=report_text,
+        metadata=metadata,
+    )
+
+    if save_report_path:
+        save_report_path.parent.mkdir(parents=True, exist_ok=True)
+        save_report_path.write_text(report_text, encoding="utf-8")
+        logger.info("Saved formatted report to %s", save_report_path)
+
+    if dry_run:
+        logger.info("DRY_RUN enabled: skipping WhatsApp delivery (report_id=%d, send_mode=%s).", report_id, settings.send_mode)
+        preview_output = report_text
+        if individual_messages:
+            preview_output = "\n\n".join(
+                f"--- [Message {i}/{len(individual_messages)}] ---\n{msg}"
+                for i, msg in enumerate(individual_messages, start=1)
+            )
+        try:
+            print(preview_output)
+        except UnicodeEncodeError:
+            sys.stdout.buffer.write((preview_output + "\n").encode("utf-8"))
+        db.log_delivery(report_id, settings.whatsapp_target_group_id or "DRY_RUN", "dry_run")
+        return 0
+
+    if not selected:
+        logger.warning("No stories selected; skipping WhatsApp send.")
+        db.log_delivery(report_id, settings.whatsapp_target_group_id, "skipped", error_message="0 stories selected")
+        return 0
+
+    # Stage 6: Send to WhatsApp group via Baileys service
+    sender = WhatsAppReportSender(settings)
+    try:
+        response = sender.send_report(
+            report_text=report_text,
+            report_date=report_date_iso,
+            messages=individual_messages,
+        )
+        db.log_delivery(report_id, settings.whatsapp_target_group_id, "sent", response_payload=response)
+        return 0
+    except Exception as exc:
+        logger.error("WhatsApp delivery failed: %s", exc)
+        db.log_delivery(report_id, settings.whatsapp_target_group_id, "failed", error_message=str(exc))
+        return 1
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="StockPulse Indian Stock Market WhatsApp Bot Pipeline")
+    parser.add_argument("--dry-run", action="store_true", help="Run full pipeline and print report without sending")
+    parser.add_argument("--skip-nse", action="store_true", help="Skip NSE India scraper")
+    parser.add_argument("--skip-bse", action="store_true", help="Skip BSE India scraper")
+    parser.add_argument("--output", type=Path, default=None, help="Optional path to save generated report text")
+    return parser.parse_args()
+
+
+if __name__ == "__main__":
+    args = parse_args()
+    cfg = get_settings()
+    configure_logging(cfg.log_level)
+    exit_code = run_pipeline(
+        settings=cfg,
+        dry_run=args.dry_run or cfg.dry_run,
+        skip_nse=args.skip_nse,
+        skip_bse=args.skip_bse,
+        save_report_path=args.output,
+    )
+    sys.exit(exit_code)
