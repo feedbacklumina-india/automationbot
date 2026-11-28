@@ -14,4 +14,8 @@ module.exports = {
   logLevel: process.env.LOG_LEVEL || "info",
   maxChunkLength: 3800,
   messageIntervalMs: parseInt(process.env.MESSAGE_INTERVAL_MS || "4000", 10),
+  telegramBotToken: process.env.TELEGRAM_BOT_TOKEN || "",
+  telegramChatId: process.env.TELEGRAM_CHAT_ID || "",
+  autoScheduleEnabled: (process.env.AUTO_SCHEDULE_ENABLED || "false").trim().toLowerCase() === "true",
+  pythonPipelineDir: path.resolve(__dirname, "../../python-pipeline"),
 };

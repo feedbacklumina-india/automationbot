@@ -1,6 +1,7 @@
 const config = require("./config");
 const { WhatsAppManager } = require("./whatsapp");
 const { createServer } = require("./server");
+const { TelegramController } = require("./telegram");
 
 async function main() {
   const args = new Set(process.argv.slice(2));
@@ -34,8 +35,12 @@ async function main() {
     console.log(`StockPulse WhatsApp API listening on http://${config.host}:${config.port}`);
   });
 
+  const telegram = new TelegramController(manager);
+  telegram.start();
+
   const gracefulExit = async () => {
     console.log("\nShutting down StockPulse WhatsApp service...");
+    telegram.stop();
     server.close();
     await manager.shutdown();
     process.exit(0);

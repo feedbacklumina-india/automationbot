@@ -70,7 +70,7 @@ def run_pipeline(
     if settings.send_mode == "one-by-one":
         individual_messages, _ = formatter.format_daily_brief_messages(selected)
 
-    selected_urls = {item.article.url for item in selected}
+    selected_urls = set() if dry_run else {item.article.url for item in selected}
     db.save_articles(analyzed, selected_urls=selected_urls, report_date=report_date_iso)
     report_id = db.save_report(
         report_date=report_date_iso,
