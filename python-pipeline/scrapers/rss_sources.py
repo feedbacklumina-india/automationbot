@@ -10,11 +10,10 @@ from typing import List, Tuple
 from urllib.parse import quote_plus
 
 import feedparser
-from bs4 import BeautifulSoup
 from dateutil import parser as date_parser
 
 from config import Settings
-from .base import RawArticle, build_http_session, clean_html_text, ensure_utc
+from .base import RawArticle, build_http_session, clean_html_text, ensure_utc, make_soup
 
 logger = logging.getLogger(__name__)
 
@@ -156,7 +155,7 @@ class RssNewsScraper:
             resp = self.session.get(url, timeout=8)
             if resp.status_code != 200:
                 return ""
-            soup = BeautifulSoup(resp.text, "lxml")
+            soup = make_soup(resp.text)
             for attrs in (
                 {"name": "description"},
                 {"property": "og:description"},

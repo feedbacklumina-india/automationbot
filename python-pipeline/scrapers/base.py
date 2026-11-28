@@ -33,13 +33,21 @@ class RawArticle:
     metadata: dict = field(default_factory=dict)
 
 
+def make_soup(html: str) -> BeautifulSoup:
+    """Create BeautifulSoup using lxml when available, falling back to stdlib html.parser."""
+    try:
+        return BeautifulSoup(html, "lxml")
+    except Exception:
+        return BeautifulSoup(html, "html.parser")
+
+
 def clean_html_text(raw: Optional[str]) -> str:
     """Strip HTML tags, entities, and extra whitespace."""
     if not raw:
         return ""
     text = unescape(raw)
     if "<" in text and ">" in text:
-        soup = BeautifulSoup(text, "lxml")
+        soup = make_soup(text)
         text = soup.get_text(" ", strip=True)
     text = re.sub(r"\s+", " ", text).strip()
     return text
