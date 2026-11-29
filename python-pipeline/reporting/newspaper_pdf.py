@@ -1,10 +1,9 @@
-"""Stage 5b: Generate 'The Weekly Express' Sunday newspaper-style multi-column PDF."""
+"""Stage 5b: Generate 'The Weekly Express' Sunday broadsheet PDF (The Hindu style)."""
 
 from __future__ import annotations
 
 import io
 import logging
-from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -15,7 +14,7 @@ import requests
 from dateutil import parser as date_parser
 from PIL import Image as PILImage
 from reportlab.lib import colors
-from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_LEFT
+from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_LEFT, TA_RIGHT
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
@@ -37,22 +36,23 @@ from scrapers.base import make_soup
 
 logger = logging.getLogger(__name__)
 
-# Classic broadsheet newspaper palette
-INK = colors.HexColor("#1A1A1A")
+# Classic crisp white broadsheet palette (The Hindu style)
+INK = colors.HexColor("#111111")
 MUTED = colors.HexColor("#555555")
-PAPER_BG = colors.HexColor("#FAF7F0")
-ACCENT_RED = colors.HexColor("#9B1B1B")
-ACCENT_BLUE = colors.HexColor("#1B3B6F")
-RULE_GRAY = colors.HexColor("#CCCCCC")
+WHITE = colors.HexColor("#FFFFFF")
+ACCENT_RED = colors.HexColor("#B91C1C")
+ACCENT_BLUE = colors.HexColor("#1E3A8A")
+RULE_DARK = colors.HexColor("#222222")
+RULE_LIGHT = colors.HexColor("#D1D5DB")
 
 
 class WeeklyExpressPDFGenerator:
-    """Renders a real broadsheet-style Sunday newspaper PDF: 'THE WEEKLY EXPRESS'."""
+    """Renders 'THE WEEKLY EXPRESS' in a classic Indian broadsheet newspaper layout."""
 
     SECTIONS = [
-        ("MARKETS & EQUITIES", "Markets, Indices, FII/DII Flows & Movers"),
-        ("CORPORATE & EARNINGS", "NSE/BSE Filings, Results, M&A & Order Wins"),
-        ("BANKING, RBI & POLICY", "Monetary Policy, SEBI, Regulation & Macro"),
+        ("MARKETS & EQUITIES", "Nifty, Sensex, FII/DII Flows & Movers"),
+        ("CORPORATE & EARNINGS", "NSE/BSE Filings, Results, M&A & Orders"),
+        ("BANKING, RBI & POLICY", "RBI, SEBI, Regulation & Macro Economy"),
         ("GEOPOLITICS & GLOBAL MACRO", "Crude Oil, US Fed, Tariffs & Global Cues"),
     ]
 
@@ -71,56 +71,60 @@ class WeeklyExpressPDFGenerator:
         output_path.parent.mkdir(parents=True, exist_ok=True)
         ist = timezone(timedelta(hours=5, minutes=30))
         now_ist = (edition_dt or datetime.now(timezone.utc)).astimezone(ist)
+        monday_ist = now_ist - timedelta(days=now_ist.weekday())
+        week_range_str = f"{monday_ist.strftime('%d %b').lstrip('0')} – {now_ist.strftime('%d %b %Y').lstrip('0')}"
         date_str = now_ist.strftime("%A, %d %B %Y").lstrip("0")
 
         page_w, page_h = A4
-        margin = 14 * mm
-        col_gap = 6 * mm
+        margin = 11 * mm
         usable_w = page_w - 2 * margin
-        col_w = (usable_w - col_gap) / 2.0
+        col_gap = 4 * mm
 
-        # Front page: top banner frame (masthead + pulse strip + lead story) + 2 columns below
-        top_h = 104 * mm
-        bottom_h = page_h - 2 * margin - top_h - 8 * mm
-
+        # Page 1: Full-width Masthead + Top Teaser Strip + Lead Grid, then 3-column inner pages
+        front_top_h = page_h - 2 * margin - 8 * mm
         front_frames = [
-            Frame(margin, page_h - margin - top_h, usable_w, top_h, id="front_top", topPadding=0, bottomPadding=0, leftPadding=0, rightPadding=0),
-            Frame(margin, margin + 6 * mm, col_w, bottom_h, id="front_col1", topPadding=0, bottomPadding=0, leftPadding=0, rightPadding=2),
-            Frame(margin + col_w + col_gap, margin + 6 * mm, col_w, bottom_h, id="front_col2", topPadding=0, bottomPadding=0, leftPadding=2, rightPadding=0),
+            Frame(margin, margin + 7 * mm, usable_w, front_top_h, id="front_full", topPadding=0, bottomPadding=0, leftPadding=0, rightPadding=0),
         ]
 
-        # Inner pages: full-height 2-column broadsheet layout
-        inner_h = page_h - 2 * margin - 10 * mm
+        col3_w = (usable_w - 2 * col_gap) / 3.0
+        inner_h = page_h - 2 * margin - 11 * mm
         inner_frames = [
-            Frame(margin, margin + 6 * mm, col_w, inner_h, id="inner_col1", topPadding=0, bottomPadding=0, leftPadding=0, rightPadding=2),
-            Frame(margin + col_w + col_gap, margin + 6 * mm, col_w, inner_h, id="inner_col2", topPadding=0, bottomPadding=0, leftPadding=2, rightPadding=0),
+            Frame(margin, margin + 7 * mm, col3_w, inner_h, id="c1", topPadding=0, bottomPadding=0, leftPadding=0, rightPadding=2),
+            Frame(margin + col3_w + col_gap, margin + 7 * mm, col3_w, inner_h, id="c2", topPadding=0, bottomPadding=0, leftPadding=2, rightPadding=2),
+            Frame(margin + 2 * (col3_w + col_gap), margin + 7 * mm, col3_w, inner_h, id="c3", topPadding=0, bottomPadding=0, leftPadding=2, rightPadding=0),
         ]
 
         def draw_page_chrome(canvas, doc):
             canvas.saveState()
-            canvas.setFillColor(PAPER_BG)
+            canvas.setFillColor(WHITE)
             canvas.rect(0, 0, page_w, page_h, stroke=0, fill=1)
 
-            center_x = margin + col_w + (col_gap / 2.0)
-            canvas.setStrokeColor(RULE_GRAY)
-            canvas.setLineWidth(0.5)
-            if doc.page == 1:
-                canvas.line(center_x, margin + 8 * mm, center_x, page_h - margin - top_h - 4 * mm)
-            else:
-                canvas.line(center_x, margin + 8 * mm, center_x, page_h - margin - 4 * mm)
-                canvas.setFont("Times-Bold", 8.5)
+            if doc.page > 1:
+                # 3-column vertical rules
+                x1 = margin + col3_w + col_gap / 2.0
+                x2 = margin + 2 * col3_w + 1.5 * col_gap
+                canvas.setStrokeColor(RULE_LIGHT)
+                canvas.setLineWidth(0.5)
+                canvas.line(x1, margin + 8 * mm, x1, page_h - margin - 5 * mm)
+                canvas.line(x2, margin + 8 * mm, x2, page_h - margin - 5 * mm)
+
+                # Inner page running header
+                canvas.setFont("Times-Bold", 8)
                 canvas.setFillColor(MUTED)
-                canvas.drawString(margin, page_h - margin + 2 * mm, "THE WEEKLY EXPRESS  •  SUNDAY EDITION")
-                canvas.drawRightString(page_w - margin, page_h - margin + 2 * mm, date_str.upper())
+                canvas.drawString(margin, page_h - margin + 1.5 * mm, f"THE WEEKLY EXPRESS  •  {week_range_str.upper()}")
+                canvas.drawRightString(page_w - margin, page_h - margin + 1.5 * mm, date_str.upper())
+                canvas.setStrokeColor(RULE_DARK)
+                canvas.setLineWidth(0.7)
                 canvas.line(margin, page_h - margin, page_w - margin, page_h - margin)
 
-            canvas.setStrokeColor(INK)
+            # Footer
+            canvas.setStrokeColor(RULE_DARK)
             canvas.setLineWidth(0.6)
-            canvas.line(margin, margin + 4 * mm, page_w - margin, margin + 4 * mm)
-            canvas.setFont("Times-Roman", 8)
+            canvas.line(margin, margin + 4.5 * mm, page_w - margin, margin + 4.5 * mm)
+            canvas.setFont("Times-Roman", 7.5)
             canvas.setFillColor(MUTED)
-            canvas.drawString(margin, margin + 0.5 * mm, "StockPulse News Bot  •  Informational purposes only, not investment advice.")
-            canvas.drawRightString(page_w - margin, margin + 0.5 * mm, f"Page {doc.page}")
+            canvas.drawString(margin, margin + 1 * mm, "StockPulse News Bot  •  Monday–Sunday Edition  •  Informational purposes only.")
+            canvas.drawRightString(page_w - margin, margin + 1 * mm, f"Page {doc.page}")
             canvas.restoreState()
 
         doc = BaseDocTemplate(
@@ -135,51 +139,16 @@ class WeeklyExpressPDFGenerator:
         ])
 
         styles = self._build_styles()
-        flowables = []
+        flowables: list = []
 
-        # --- Masthead ---
-        flowables.append(Paragraph("THE WEEKLY EXPRESS", styles["Masthead"]))
-        flowables.append(
-            Paragraph(
-                f"SUNDAY EDITION  •  INDIAN MARKETS, ECONOMY & GEOPOLITICS  •  {escape(date_str.upper())}",
-                styles["SubMasthead"],
-            )
-        )
-        flowables.append(HRFlowable(width="100%", thickness=2.0, color=INK, spaceBefore=2, spaceAfter=1.5))
-        flowables.append(HRFlowable(width="100%", thickness=0.6, color=INK, spaceBefore=0, spaceAfter=4))
-
-        # --- Market Pulse Strip ---
-        pos_c = sum(1 for s in stories if s.get("sentiment") == "Positive")
-        neg_c = sum(1 for s in stories if s.get("sentiment") == "Negative")
-        neu_c = sum(1 for s in stories if s.get("sentiment") == "Neutral")
-        top_sec = Counter(s.get("sector", "Broad Market") for s in stories).most_common(1)[0][0] if stories else "Broad Market"
-        pulse_data = [[
-            Paragraph(f"<b>WEEK IN NUMBERS:</b>  {len(stories)} Top Stories", styles["PulseText"]),
-            Paragraph(f"<b>POSITIVE:</b> {pos_c}   |   <b>NEGATIVE:</b> {neg_c}   |   <b>NEUTRAL:</b> {neu_c}", styles["PulseText"]),
-            Paragraph(f"<b>TOP FOCUS:</b> {escape(top_sec)}", styles["PulseText"]),
-        ]]
-        pulse_table = Table(pulse_data, colWidths=[usable_w * 0.30, usable_w * 0.42, usable_w * 0.28])
-        pulse_table.setStyle(
-            TableStyle([
-                ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#EFECE4")),
-                ("BOX", (0, 0), (-1, -1), 0.6, INK),
-                ("TOPPADDING", (0, 0), (-1, -1), 4),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-                ("LEFTPADDING", (0, 0), (-1, -1), 6),
-                ("RIGHTPADDING", (0, 0), (-1, -1), 6),
-            ])
-        )
-        flowables.append(pulse_table)
-        flowables.append(Spacer(1, 5))
-
-        # --- Pre-fetch article images for non-PDF news stories ---
+        # --- Pre-fetch article images ---
         image_cache: Dict[str, Optional[bytes]] = {}
         if fetch_images:
             session = requests.Session()
             session.headers.update({"User-Agent": self.USER_AGENT})
             fetched_count = 0
             for s in stories:
-                if fetched_count >= 10:
+                if fetched_count >= 12:
                     break
                 url = str(s.get("canonical_url", ""))
                 if not url or url.lower().endswith(".pdf") or "news.google.com" in url:
@@ -189,63 +158,193 @@ class WeeklyExpressPDFGenerator:
                     image_cache[url] = img_bytes
                     fetched_count += 1
 
-        # --- Lead Story (Page 1 Top Banner) ---
+        # === 1. THE HINDU-STYLE MASTHEAD ===
+        masthead_tbl = Table(
+            [[
+                Paragraph(f"<b>STOCKPULSE</b><br/>Indian Markets<br/>{escape(week_range_str)}", styles["MastLeft"]),
+                Paragraph(f"<font size=7.5>{escape(date_str.upper())}</font><br/>THE WEEKLY EXPRESS", styles["Masthead"]),
+                Paragraph("<b>SUNDAY EDITION</b><br/>Mon–Sun Digest<br/>Price: ₹0 (Free)", styles["MastRight"]),
+            ]],
+            colWidths=[usable_w * 0.20, usable_w * 0.60, usable_w * 0.20],
+        )
+        masthead_tbl.setStyle(TableStyle([
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 0),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+            ("TOPPADDING", (0, 0), (-1, -1), 0),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+        ]))
+        flowables.append(masthead_tbl)
+        flowables.append(HRFlowable(width="100%", thickness=2.0, color=INK, spaceBefore=1, spaceAfter=1))
+        flowables.append(HRFlowable(width="100%", thickness=0.6, color=INK, spaceBefore=0, spaceAfter=4))
+
+        # === 2. TOP 4-BOX TEASER STRIP (like The Hindu front-page ears) ===
+        teasers = stories[1:5] if len(stories) > 4 else stories[:4]
+        if teasers:
+            teaser_cells = []
+            for t in teasers:
+                t_url = str(t.get("canonical_url", ""))
+                t_img = self._make_rl_image(image_cache[t_url], 16 * mm, 13 * mm) if t_url in image_cache else None
+                t_title = escape(self._short_text(str(t.get("title", "")), 58))
+                t_sec = escape(str(t.get("sector", "Market")))
+                t_txt = Paragraph(f"<b>{t_title}</b><br/><font color='#B91C1C' size=6.5>{t_sec}</font>", styles["TeaserText"])
+                if t_img:
+                    cell = Table([[t_img, t_txt]], colWidths=[17 * mm, (usable_w / len(teasers)) - 19 * mm])
+                    cell.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 1), ("RIGHTPADDING", (0, 0), (-1, -1), 2)]))
+                    teaser_cells.append(cell)
+                else:
+                    teaser_cells.append(t_txt)
+
+            teaser_tbl = Table([teaser_cells], colWidths=[usable_w / len(teasers)] * len(teasers))
+            teaser_tbl.setStyle(TableStyle([
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("LINEAFTER", (0, 0), (-2, -1), 0.5, RULE_LIGHT),
+                ("LEFTPADDING", (0, 0), (-1, -1), 3),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 3),
+                ("TOPPADDING", (0, 0), (-1, -1), 2),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+            ]))
+            flowables.append(teaser_tbl)
+            flowables.append(HRFlowable(width="100%", thickness=1.2, color=INK, spaceBefore=2, spaceAfter=5))
+
+        # === 3. FRONT PAGE ASYMMETRIC BROADSHEET GRID ===
+        # Left sidebar (22%): "MARKET BRIEF" red box + 3 short items
+        # Center Lead Story (53%): Big headline + photo + summary + source/date/link
+        # Right Column (25%): Secondary top story
+        left_w = usable_w * 0.22
+        center_w = usable_w * 0.53
+        right_w = usable_w * 0.25
+
+        sidebar_items = stories[5:8] if len(stories) > 7 else stories[1:3]
+        sidebar_flow: list = [
+            Table(
+                [[Paragraph("<b>MARKET BRIEF</b>", styles["RedBoxHeader"])]],
+                colWidths=[left_w - 4],
+                style=TableStyle([
+                    ("BACKGROUND", (0, 0), (-1, -1), ACCENT_RED),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 4),
+                    ("TOPPADDING", (0, 0), (-1, -1), 2),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+                ]),
+            ),
+            Spacer(1, 4),
+        ]
+        for sb in sidebar_items:
+            sb_src = escape(str(sb.get("source", "")))
+            sb_dt = escape(self._format_ist_dt(sb.get("published_at")))
+            sb_url = str(sb.get("canonical_url", ""))
+            sidebar_flow.append(Paragraph(f"<b>{escape(self._short_text(str(sb.get('title', '')), 75))}</b>", styles["SideHeadline"]))
+            sidebar_flow.append(Paragraph(f"{sb_src} • {sb_dt}", styles["MetaTiny"]))
+            sidebar_flow.append(Paragraph(escape(self._short_text(str(sb.get("explanation", "")), 100)), styles["SideBody"]))
+            if sb_url:
+                sidebar_flow.append(Paragraph(f'<a href="{escape(sb_url)}" color="#1E3A8A"><u>Details →</u></a>', styles["ReadLink"]))
+            sidebar_flow.append(HRFlowable(width="100%", thickness=0.4, color=RULE_LIGHT, spaceBefore=2, spaceAfter=4))
+
+        # Center Lead Story
+        center_flow: list = []
         if stories:
             lead = stories[0]
             lead_url = str(lead.get("canonical_url", ""))
             lead_src = escape(str(lead.get("source", "Market Wire")))
             lead_dt = escape(self._format_ist_dt(lead.get("published_at")))
-            lead_meta = (
-                f"<b>{escape(str(lead.get('company', 'Indian Market')).upper())}</b>  •  "
-                f"{escape(str(lead.get('sector', 'Broad Market')))}  •  "
-                f"From: <b>{lead_src}</b> ({lead_dt})  •  "
-                f"{escape(str(lead.get('sentiment', 'Neutral')))} ({lead.get('importance', 8)}/10)"
-            )
-            lead_text_col = [
-                Paragraph("LEAD STORY OF THE WEEK", styles["KickerRed"]),
-                Paragraph(escape(lead.get("title", "")), styles["LeadHeadline"]),
-                Paragraph(lead_meta, styles["Byline"]),
-                Paragraph(escape(lead.get("explanation", "")), styles["LeadBody"]),
-            ]
-            if lead_url:
-                lead_text_col.append(
-                    Paragraph(f'<a href="{escape(lead_url)}" color="#1B3B6F"><u>Read Full Article &amp; Details →</u></a>', styles["ReadLink"])
+            center_flow.append(Paragraph(escape(str(lead.get("title", ""))), styles["LeadHeadline"]))
+            center_flow.append(
+                Paragraph(
+                    f"<b>{escape(str(lead.get('company', 'Indian Market')).upper())}</b>  •  "
+                    f"From: <b>{lead_src}</b>  •  {lead_dt}  •  "
+                    f"{escape(str(lead.get('sentiment', 'Neutral')))} ({lead.get('importance', 8)}/10)",
+                    styles["Byline"],
                 )
+            )
+            if lead_url in image_cache and image_cache[lead_url]:
+                lead_img = self._make_rl_image(image_cache[lead_url], center_w - 6, 48 * mm)
+                if lead_img:
+                    center_flow.append(lead_img)
+                    center_flow.append(Spacer(1, 3))
+            center_flow.append(Paragraph(escape(str(lead.get("explanation", ""))), styles["LeadBody"]))
+            if lead_url:
+                center_flow.append(Paragraph(f'<a href="{escape(lead_url)}" color="#1E3A8A"><u>Read Full Article &amp; Details →</u></a>', styles["ReadLink"]))
 
-            lead_img_bytes = image_cache.get(lead_url)
-            if lead_img_bytes:
-                rl_img = self._make_rl_image(lead_img_bytes, max_w=58 * mm, max_h=42 * mm)
-                if rl_img:
-                    lead_tbl = Table([[lead_text_col, rl_img]], colWidths=[usable_w - 62 * mm, 62 * mm])
-                    lead_tbl.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
-                    flowables.append(lead_tbl)
-                else:
-                    flowables.extend(lead_text_col)
-            else:
-                flowables.extend(lead_text_col)
+        # Right Column Story
+        right_flow: list = []
+        right_story = stories[8] if len(stories) > 8 else (stories[1] if len(stories) > 1 else None)
+        if right_story:
+            r_url = str(right_story.get("canonical_url", ""))
+            r_src = escape(str(right_story.get("source", "")))
+            r_dt = escape(self._format_ist_dt(right_story.get("published_at")))
+            right_flow.append(Paragraph(escape(str(right_story.get("sector", "MARKET")).upper()), styles["KickerRed"]))
+            right_flow.append(Paragraph(escape(str(right_story.get("title", ""))), styles["RightHeadline"]))
+            right_flow.append(Paragraph(f"From: <b>{r_src}</b> • {r_dt}", styles["MetaTiny"]))
+            if r_url in image_cache and image_cache[r_url]:
+                r_img = self._make_rl_image(image_cache[r_url], right_w - 6, 28 * mm)
+                if r_img:
+                    right_flow.append(r_img)
+                    right_flow.append(Spacer(1, 2))
+            right_flow.append(Paragraph(escape(str(right_story.get("explanation", ""))), styles["ArticleBody"]))
+            if r_url:
+                right_flow.append(Paragraph(f'<a href="{escape(r_url)}" color="#1E3A8A"><u>Read Full Details →</u></a>', styles["ReadLink"]))
 
+        grid_tbl = Table([[sidebar_flow, center_flow, right_flow]], colWidths=[left_w, center_w, right_w])
+        grid_tbl.setStyle(TableStyle([
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("LINEAFTER", (0, 0), (1, -1), 0.5, RULE_LIGHT),
+            ("LEFTPADDING", (0, 0), (-1, -1), 4),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+            ("TOPPADDING", (0, 0), (-1, -1), 0),
+        ]))
+        flowables.append(grid_tbl)
+        flowables.append(HRFlowable(width="100%", thickness=1.0, color=INK, spaceBefore=6, spaceAfter=5))
+
+        # === 4. BOTTOM FRONT-PAGE FEATURED STRIP (2 stories side by side) ===
+        bottom_pair = stories[9:11] if len(stories) > 10 else []
+        if bottom_pair:
+            bp_cells = []
+            for bp in bottom_pair:
+                bp_url = str(bp.get("canonical_url", ""))
+                bp_src = escape(str(bp.get("source", "")))
+                bp_dt = escape(self._format_ist_dt(bp.get("published_at")))
+                cell_flow = [
+                    Paragraph(escape(str(bp.get("title", ""))), styles["SubLeadHeadline"]),
+                    Paragraph(f"From: <b>{bp_src}</b> • {bp_dt} • {bp.get('sentiment', 'Neutral')} ({bp.get('importance', 7)}/10)", styles["MetaTiny"]),
+                    Paragraph(escape(str(bp.get("explanation", ""))), styles["ArticleBody"]),
+                ]
+                if bp_url:
+                    cell_flow.append(Paragraph(f'<a href="{escape(bp_url)}" color="#1E3A8A"><u>Read Full Details →</u></a>', styles["ReadLink"]))
+                bp_cells.append(cell_flow)
+            bp_tbl = Table([bp_cells], colWidths=[usable_w / len(bp_cells)] * len(bp_cells))
+            bp_tbl.setStyle(TableStyle([
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("LINEAFTER", (0, 0), (-2, -1), 0.5, RULE_LIGHT),
+                ("LEFTPADDING", (0, 0), (-1, -1), 4),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+            ]))
+            flowables.append(bp_tbl)
+
+        # === 5. SECTION-WISE 3-COLUMN INNER PAGES ===
         flowables.append(NextPageTemplate("InnerPage"))
         flowables.append(FrameBreak())
 
-        # --- Section-Wise Broadsheet Columns ---
-        remaining = stories[1:] if len(stories) > 1 else []
-        bucketed = self._bucket_by_section(remaining)
-
+        bucketed = self._bucket_by_section(stories)
         for sec_title, sec_subtitle in self.SECTIONS:
             items = bucketed.get(sec_title, [])
             if not items:
                 continue
 
-            flowables.append(HRFlowable(width="100%", thickness=1.2, color=ACCENT_BLUE, spaceBefore=4, spaceAfter=2))
+            flowables.append(HRFlowable(width="100%", thickness=1.5, color=INK, spaceBefore=4, spaceAfter=2))
             flowables.append(Paragraph(sec_title, styles["SectionHeader"]))
             flowables.append(Paragraph(sec_subtitle, styles["SectionSub"]))
-            flowables.append(HRFlowable(width="100%", thickness=0.5, color=RULE_GRAY, spaceBefore=1, spaceAfter=5))
+            flowables.append(HRFlowable(width="100%", thickness=0.5, color=RULE_LIGHT, spaceBefore=1, spaceAfter=4))
 
             for item in items:
-                flowables.extend(self._render_article_block(item, styles, image_cache, col_w - 4))
+                flowables.extend(self._render_article_block(item, styles, image_cache, col3_w - 4))
 
         doc.build(flowables)
         return output_path
+
+    @staticmethod
+    def _short_text(text: str, limit: int) -> str:
+        t = " ".join(text.split())
+        return t if len(t) <= limit else t[: limit - 1].rstrip(" ,;:-") + "…"
 
     @staticmethod
     def _format_ist_dt(raw_dt: str | None) -> str:
@@ -256,7 +355,7 @@ class WeeklyExpressPDFGenerator:
             if dt.tzinfo is None:
                 dt = dt.replace(tzinfo=timezone.utc)
             ist = timezone(timedelta(hours=5, minutes=30))
-            return dt.astimezone(ist).strftime("%d %b %Y, %I:%M %p IST").lstrip("0")
+            return dt.astimezone(ist).strftime("%d %b, %I:%M %p IST").lstrip("0")
         except Exception:
             return "Recent"
 
@@ -278,7 +377,6 @@ class WeeklyExpressPDFGenerator:
             img_resp = session.get(img_url, timeout=4)
             if img_resp.status_code != 200 or len(img_resp.content) > 4_000_000:
                 return None
-            # Normalize to clean RGB JPEG in memory so ReportLab renders any format (WebP/PNG/JPG)
             pil_img = PILImage.open(io.BytesIO(img_resp.content)).convert("RGB")
             out = io.BytesIO()
             pil_img.save(out, format="JPEG", quality=80)
@@ -341,16 +439,16 @@ class WeeklyExpressPDFGenerator:
 
         block: list = [
             Paragraph(
-                f'<b>{company}</b> <font color="#666666">| {sector}</font>  '
+                f'<b>{company}</b> <font color="#666666">| {sector}</font> '
                 f'<font color="{s_color}"><b>[{escape(sentiment)} {imp}/10]</b></font>',
                 styles["ArticleKicker"],
             ),
-            Paragraph(f"From: <b>{source}</b>  •  {pub_dt}", styles["ArticleSourceDate"]),
+            Paragraph(f"From: <b>{source}</b> • {pub_dt}", styles["MetaTiny"]),
         ]
 
         img_bytes = image_cache.get(url)
         if img_bytes:
-            rl_img = self._make_rl_image(img_bytes, max_w=max_img_w, max_h=34 * mm)
+            rl_img = self._make_rl_image(img_bytes, max_w=max_img_w, max_h=28 * mm)
             if rl_img:
                 block.append(rl_img)
                 block.append(Spacer(1, 2))
@@ -361,9 +459,9 @@ class WeeklyExpressPDFGenerator:
         ])
         if url:
             block.append(
-                Paragraph(f'<a href="{escape(url)}" color="#1B3B6F"><u>Read Full Details →</u></a>', styles["ReadLink"])
+                Paragraph(f'<a href="{escape(url)}" color="#1E3A8A"><u>Read Full Details →</u></a>', styles["ReadLink"])
             )
-        block.append(HRFlowable(width="100%", thickness=0.4, color=RULE_GRAY, spaceBefore=3, spaceAfter=5))
+        block.append(HRFlowable(width="100%", thickness=0.4, color=RULE_LIGHT, spaceBefore=2, spaceAfter=4))
         return block
 
     @staticmethod
@@ -371,59 +469,83 @@ class WeeklyExpressPDFGenerator:
         base = getSampleStyleSheet()
         return {
             "Masthead": ParagraphStyle(
-                "Masthead", parent=base["Title"], fontName="Times-Bold", fontSize=26, leading=28,
-                alignment=TA_CENTER, textColor=INK, spaceAfter=2,
+                "Masthead", parent=base["Title"], fontName="Times-Bold", fontSize=24, leading=26,
+                alignment=TA_CENTER, textColor=INK, spaceAfter=0,
             ),
-            "SubMasthead": ParagraphStyle(
-                "SubMasthead", parent=base["Normal"], fontName="Helvetica-Bold", fontSize=7.5, leading=10,
-                alignment=TA_CENTER, textColor=MUTED, spaceAfter=2,
+            "MastLeft": ParagraphStyle(
+                "MastLeft", parent=base["Normal"], fontName="Helvetica", fontSize=6.5, leading=8.5,
+                alignment=TA_LEFT, textColor=MUTED,
             ),
-            "PulseText": ParagraphStyle(
-                "PulseText", parent=base["Normal"], fontName="Helvetica", fontSize=7.5, leading=10,
-                alignment=TA_LEFT, textColor=INK,
+            "MastRight": ParagraphStyle(
+                "MastRight", parent=base["Normal"], fontName="Helvetica", fontSize=6.5, leading=8.5,
+                alignment=TA_RIGHT, textColor=MUTED,
+            ),
+            "TeaserText": ParagraphStyle(
+                "TeaserText", parent=base["Normal"], fontName="Times-Roman", fontSize=7, leading=8.5,
+                textColor=INK,
+            ),
+            "RedBoxHeader": ParagraphStyle(
+                "RedBoxHeader", parent=base["Normal"], fontName="Helvetica-Bold", fontSize=7.5, leading=9.5,
+                textColor=WHITE,
+            ),
+            "SideHeadline": ParagraphStyle(
+                "SideHeadline", parent=base["Normal"], fontName="Times-Bold", fontSize=8, leading=9.5,
+                textColor=INK, spaceAfter=1,
+            ),
+            "SideBody": ParagraphStyle(
+                "SideBody", parent=base["Normal"], fontName="Times-Roman", fontSize=7.2, leading=9,
+                alignment=TA_JUSTIFY, textColor=INK, spaceAfter=1,
             ),
             "KickerRed": ParagraphStyle(
-                "KickerRed", parent=base["Normal"], fontName="Helvetica-Bold", fontSize=8, leading=10,
-                textColor=ACCENT_RED, spaceAfter=2,
+                "KickerRed", parent=base["Normal"], fontName="Helvetica-Bold", fontSize=7, leading=9,
+                textColor=ACCENT_RED, spaceAfter=1,
             ),
             "LeadHeadline": ParagraphStyle(
-                "LeadHeadline", parent=base["Heading1"], fontName="Times-Bold", fontSize=14, leading=16.5,
+                "LeadHeadline", parent=base["Heading1"], fontName="Times-Bold", fontSize=17, leading=19.5,
+                textColor=INK, spaceAfter=2,
+            ),
+            "SubLeadHeadline": ParagraphStyle(
+                "SubLeadHeadline", parent=base["Normal"], fontName="Times-Bold", fontSize=11, leading=13,
+                textColor=INK, spaceAfter=2,
+            ),
+            "RightHeadline": ParagraphStyle(
+                "RightHeadline", parent=base["Normal"], fontName="Times-Bold", fontSize=10.5, leading=12.5,
                 textColor=INK, spaceAfter=2,
             ),
             "Byline": ParagraphStyle(
-                "Byline", parent=base["Normal"], fontName="Helvetica", fontSize=7.2, leading=9.5,
+                "Byline", parent=base["Normal"], fontName="Helvetica", fontSize=7, leading=9,
                 textColor=MUTED, spaceAfter=3,
             ),
+            "MetaTiny": ParagraphStyle(
+                "MetaTiny", parent=base["Normal"], fontName="Helvetica", fontSize=6.2, leading=8,
+                textColor=MUTED, spaceAfter=2,
+            ),
             "LeadBody": ParagraphStyle(
-                "LeadBody", parent=base["Normal"], fontName="Times-Roman", fontSize=9.2, leading=12,
+                "LeadBody", parent=base["Normal"], fontName="Times-Roman", fontSize=9, leading=11.5,
                 alignment=TA_JUSTIFY, textColor=INK, spaceAfter=2,
             ),
             "SectionHeader": ParagraphStyle(
-                "SectionHeader", parent=base["Heading2"], fontName="Helvetica-Bold", fontSize=10, leading=12,
+                "SectionHeader", parent=base["Heading2"], fontName="Helvetica-Bold", fontSize=9.5, leading=11.5,
                 textColor=ACCENT_BLUE, spaceAfter=1,
             ),
             "SectionSub": ParagraphStyle(
-                "SectionSub", parent=base["Normal"], fontName="Times-Italic", fontSize=8, leading=10,
+                "SectionSub", parent=base["Normal"], fontName="Times-Italic", fontSize=7.5, leading=9.5,
                 textColor=MUTED, spaceAfter=2,
             ),
             "ArticleKicker": ParagraphStyle(
-                "ArticleKicker", parent=base["Normal"], fontName="Helvetica", fontSize=7, leading=9,
+                "ArticleKicker", parent=base["Normal"], fontName="Helvetica", fontSize=6.8, leading=8.5,
                 textColor=INK, spaceAfter=1,
             ),
-            "ArticleSourceDate": ParagraphStyle(
-                "ArticleSourceDate", parent=base["Normal"], fontName="Helvetica", fontSize=6.5, leading=8.5,
-                textColor=MUTED, spaceAfter=2,
-            ),
             "ArticleHeadline": ParagraphStyle(
-                "ArticleHeadline", parent=base["Normal"], fontName="Times-Bold", fontSize=9.5, leading=11.5,
-                textColor=INK, spaceAfter=2,
+                "ArticleHeadline", parent=base["Normal"], fontName="Times-Bold", fontSize=8.8, leading=10.5,
+                textColor=INK, spaceAfter=1.5,
             ),
             "ArticleBody": ParagraphStyle(
-                "ArticleBody", parent=base["Normal"], fontName="Times-Roman", fontSize=8.5, leading=11,
+                "ArticleBody", parent=base["Normal"], fontName="Times-Roman", fontSize=7.8, leading=9.8,
                 alignment=TA_JUSTIFY, textColor=INK, spaceAfter=1,
             ),
             "ReadLink": ParagraphStyle(
-                "ReadLink", parent=base["Normal"], fontName="Helvetica", fontSize=7.2, leading=9,
+                "ReadLink", parent=base["Normal"], fontName="Helvetica", fontSize=6.8, leading=8.5,
                 textColor=ACCENT_BLUE, spaceAfter=1,
             ),
         }

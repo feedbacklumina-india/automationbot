@@ -75,9 +75,20 @@ class StockPulseDB:
                 """
             )
 
-    def get_weekly_stories(self, days: int = 7, limit: int = 28) -> List[dict]:
-        """Fetch top-ranked stories from the last N days for The Weekly Express."""
-        cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+    def get_weekly_stories(
+        self,
+        days: int = 7,
+        limit: int = 28,
+        edition_dt: datetime | None = None,
+    ) -> List[dict]:
+        """Fetch top-ranked stories from Monday 00:00 IST to Sunday of the edition week."""
+        ist = timezone(timedelta(hours=5, minutes=30))
+        now_ist = (edition_dt or datetime.now(timezone.utc)).astimezone(ist)
+        # weekday(): Monday=0 .. Sunday=6
+        monday_ist = (now_ist - timedelta(days=now_ist.weekday())).replace(
+            hour=0, minute=0, second=0, microsecond=0
+        )
+        cutoff = monday_ist.astimezone(timezone.utc).isoformat()
         with self._connect() as conn:
             rows = conn.execute(
                 """
