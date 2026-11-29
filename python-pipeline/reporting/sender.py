@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import base64
 import logging
+from pathlib import Path
 from typing import Any, Dict
 
 import requests
@@ -77,3 +79,36 @@ class WhatsAppReportSender:
             raise
         except Exception as exc:
             raise WhatsAppDeliveryError(f"Failed to reach Baileys API at {url}: {exc}") from exc
+
+    def send_pdf(self, pdf_path: Path, caption: str, report_date: str) -> Dict[str, Any]:
+        if not self.settings.whatsapp_target_group_id:
+            raise WhatsAppDeliveryError("WHATSAPP_TARGET_GROUP_ID is not configured.")
+        if not self.settings.whatsapp_api_secret:
+            raise WhatsAppDeliveryError("WHATSAPP_API_SECRET is not configured.")
+
+        url = f"{self.settings.whatsapp_api_url}/api/send-pdf"
+        headers = {
+            "Authorization": f"Bearer {self.settings.whatsapp_api_secret}",
+            "Content-Type": "application/json",
+        }
+        pdf_b64 = base64.b64encode(pdf_path.read_bytes()).decode("ascii")
+        payload = {
+            "groupId": self.settings.whatsapp_target_group_id,
+            "fileName": pdf_path.name,
+            "caption": caption,
+            "pdfBase64": pdf_b64,
+            "reportDate": report_date,
+        }
+        try:
+            resp = self.session.post(url, json=payload, headers=headers, timeout=120)
+            data = resp.json() if resp.content else {}
+            if resp.status_code >= 400 or not data.get("ok"):
+                raise WhatsAppDeliveryError(
+                    f"Baileys PDF API error ({resp.status_code}): {data.get('error') or resp.text}"
+                )
+            logger.info("WhatsApp PDF delivered cleanly: %s", data)
+            return data
+        except WhatsAppDeliveryError:
+            raise
+        except Exception as exc:
+            raise WhatsAppDeliveryError(f"Failed to send PDF to Baileys API at {url}: {exc}") from exc

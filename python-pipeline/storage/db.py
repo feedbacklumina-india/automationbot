@@ -75,6 +75,24 @@ class StockPulseDB:
                 """
             )
 
+    def get_weekly_stories(self, days: int = 7, limit: int = 28) -> List[dict]:
+        """Fetch top-ranked stories from the last N days for The Weekly Express."""
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT canonical_url, title, source, published_at, company, sector,
+                       category, sentiment, importance, potential_impact,
+                       time_horizon, explanation, importance_score
+                FROM articles
+                WHERE created_at >= ?
+                ORDER BY importance_score DESC, importance DESC
+                LIMIT ?
+                """,
+                (cutoff, limit),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
     def get_recently_sent(self, days: int = 3) -> Tuple[Set[str], List[str]]:
         """Return URLs and titles of stories already included in recent reports."""
         cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()

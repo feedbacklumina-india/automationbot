@@ -24,7 +24,7 @@ function requireBearerAuth(req, res, next) {
 
 function createServer(whatsappManager) {
   const app = express();
-  app.use(express.json({ limit: "256kb" }));
+  app.use(express.json({ limit: "15mb" }));
 
   const startedAt = Date.now();
 
@@ -65,6 +65,38 @@ function createServer(whatsappManager) {
       const result = Array.isArray(messages) && messages.length > 0
         ? await whatsappManager.sendGroupMessages(targetGroup, messages, reportDate || "")
         : await whatsappManager.sendGroupMessage(targetGroup, message, reportDate || "");
+      return res.json({
+        ok: true,
+        groupId: targetGroup,
+        reportDate: reportDate || null,
+        ...result,
+      });
+    } catch (err) {
+      const status = err.message.includes("not connected") ? 503 : 400;
+      return res.status(status).json({ ok: false, error: err.message });
+    }
+  });
+
+  app.post("/api/send-pdf", requireBearerAuth, async (req, res) => {
+    const { groupId, pdfBase64, fileName, caption, reportDate } = req.body || {};
+    const targetGroup = groupId || config.allowedGroupId;
+
+    if (!targetGroup || !pdfBase64) {
+      return res.status(400).json({
+        ok: false,
+        error: "Request body must include groupId (or ALLOWED_GROUP_ID) and pdfBase64.",
+      });
+    }
+
+    try {
+      const pdfBuffer = Buffer.from(pdfBase64, "base64");
+      const result = await whatsappManager.sendGroupPdf(
+        targetGroup,
+        pdfBuffer,
+        fileName || "The_Weekly_Express.pdf",
+        caption || "",
+        reportDate || ""
+      );
       return res.json({
         ok: true,
         groupId: targetGroup,

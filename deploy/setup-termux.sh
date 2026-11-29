@@ -29,7 +29,7 @@ cd "${REPO_DIR}/python-pipeline"
 python -m venv --system-site-packages .venv
 "${REPO_DIR}/python-pipeline/.venv/bin/pip" install --upgrade pip -q || true
 # Install pure-Python deps (skip lxml build failure on older Androids since html.parser fallback works)
-"${REPO_DIR}/python-pipeline/.venv/bin/pip" install requests beautifulsoup4 feedparser python-dotenv python-dateutil -q
+"${REPO_DIR}/python-pipeline/.venv/bin/pip" install requests beautifulsoup4 feedparser python-dotenv python-dateutil reportlab pillow -q
 
 if [ ! -f "${REPO_DIR}/.env" ]; then
   cp "${REPO_DIR}/.env.example" "${REPO_DIR}/.env"

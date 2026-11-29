@@ -257,6 +257,58 @@ class WhatsAppManager {
     }
   }
 
+  async sendGroupPdf(groupId, pdfBuffer, fileName, caption = "", reportDate = "") {
+    if (!this.sock || !this.isConnected) {
+      throw new Error("WhatsApp client is not connected.");
+    }
+    if (!groupId || !groupId.endsWith("@g.us")) {
+      throw new Error("Invalid WhatsApp groupId. Expected JID ending with @g.us.");
+    }
+    if (config.allowedGroupId && config.allowedGroupId !== groupId) {
+      throw new Error("Target groupId does not match ALLOWED_GROUP_ID safety lock.");
+    }
+    if (!Buffer.isBuffer(pdfBuffer) || pdfBuffer.length === 0) {
+      throw new Error("PDF buffer cannot be empty.");
+    }
+
+    try {
+      await this.sock.presenceSubscribe(groupId);
+      await delay(500);
+      await this.sock.sendPresenceUpdate("composing", groupId);
+      await delay(800);
+
+      const res = await this.sock.sendMessage(groupId, {
+        document: pdfBuffer,
+        mimetype: "application/pdf",
+        fileName: fileName || "The_Weekly_Express.pdf",
+        caption: caption || "📰 The Weekly Express — Sunday Edition",
+      });
+
+      await this.sock.sendPresenceUpdate("paused", groupId);
+
+      const messageIds = res?.key?.id ? [res.key.id] : [];
+      this._appendDeliveryLog({
+        timestamp: new Date().toISOString(),
+        reportDate,
+        groupId,
+        status: "sent_pdf",
+        fileName,
+        messageIds,
+      });
+
+      return { messageIds, fileName };
+    } catch (err) {
+      this._appendDeliveryLog({
+        timestamp: new Date().toISOString(),
+        reportDate,
+        groupId,
+        status: "failed_pdf",
+        error: err.message,
+      });
+      throw err;
+    }
+  }
+
   _appendDeliveryLog(entry) {
     try {
       const logFile = path.join(config.logDir, "deliveries.jsonl");

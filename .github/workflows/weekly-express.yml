@@ -1,0 +1,56 @@
+name: The Weekly Express (Sunday 10 AM IST)
+
+on:
+  schedule:
+    # Every Sunday at 10:00 AM IST = 04:30 UTC
+    - cron: "30 4 * * 0"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Generate PDF without sending to WhatsApp"
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+
+jobs:
+  weekly-express:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: python-pipeline/requirements.txt
+      - run: pip install -r python-pipeline/requirements.txt
+      - uses: actions/cache@v4
+        with:
+          path: data
+          key: stockpulse-db-${{ github.run_id }}
+          restore-keys: |
+            stockpulse-db-
+      - name: Generate & Send The Weekly Express PDF
+        working-directory: python-pipeline
+        env:
+          DB_PATH: ../data/stockpulse.db
+          WHATSAPP_API_URL: ${{ secrets.WHATSAPP_API_URL }}
+          WHATSAPP_API_SECRET: ${{ secrets.WHATSAPP_API_SECRET }}
+          WHATSAPP_TARGET_GROUP_ID: ${{ secrets.WHATSAPP_TARGET_GROUP_ID }}
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
+        run: |
+          mkdir -p ../reports ../data
+          ARGS="--weekly"
+          if [ "$DRY_RUN" = "true" ]; then
+            ARGS="$ARGS --dry-run"
+          fi
+          python main.py $ARGS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: weekly-express-pdf-${{ github.run_number }}
+          path: reports/*.pdf
+          retention-days: 30

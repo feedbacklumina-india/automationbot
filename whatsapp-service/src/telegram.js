@@ -100,11 +100,20 @@ class TelegramController {
         return;
       }
       const istNow = new Date(Date.now() + 330 * 60 * 1000);
+      const dayOfWeek = istNow.getUTCDay(); // 0 = Sunday
       const hour = istNow.getUTCHours();
       const minute = istNow.getUTCMinutes();
       const dateKey = istNow.toISOString().slice(0, 10);
-      const slotKey = `${dateKey}_${hour}`;
 
+      // Sunday 10:00 AM IST -> The Weekly Express PDF
+      const weeklyKey = `weekly_${dateKey}`;
+      if (dayOfWeek === 0 && hour === 10 && minute === 0 && this.lastAutoSlotKey !== weeklyKey) {
+        this.lastAutoSlotKey = weeklyKey;
+        this._executeWeeklyPdf({ chatId: this.allowedChatId || null, triggerLabel: "Sunday 10:00 AM IST" });
+        return;
+      }
+
+      const slotKey = `${dateKey}_${hour}`;
       if (AUTO_IST_HOURS.has(hour) && minute === 0 && this.lastAutoSlotKey !== slotKey) {
         this.lastAutoSlotKey = slotKey;
         this._executeAndReport({ dryRun: false, chatId: this.allowedChatId || null, triggerLabel: `Auto ${hour}:00 IST` });
@@ -147,7 +156,10 @@ class TelegramController {
           { text: "👀 Preview News", callback_data: "cb:preview" },
         ],
         [
+          { text: "📰 Weekly Express PDF", callback_data: "cb:weekly_pdf" },
           { text: "📊 Bot Status", callback_data: "cb:status" },
+        ],
+        [
           { text: autoLabel, callback_data: "cb:toggle_auto" },
         ],
       ],
@@ -244,6 +256,47 @@ class TelegramController {
         return;
       }
       await this._executeAndReport({ dryRun: false, chatId, triggerLabel: "Telegram Send" });
+      return;
+    }
+
+    if (action === "cb:weekly_pdf") {
+      if (!this.whatsappManager.isConnected) {
+        await this._sendMenu(chatId, "🔴 WhatsApp is not connected yet. Check your terminal/QR status.");
+        return;
+      }
+      await this._executeWeeklyPdf({ chatId, triggerLabel: "Telegram Weekly PDF" });
+    }
+  }
+
+  async _executeWeeklyPdf({ chatId, triggerLabel }) {
+    if (this.isPipelineBusy) {
+      if (chatId) {
+        await this._tgCall("sendMessage", { chat_id: chatId, text: "⏳ Already running a task. Please wait a few seconds." });
+      }
+      return;
+    }
+    this.isPipelineBusy = true;
+    if (chatId) {
+      await this._tgCall("sendMessage", { chat_id: chatId, text: "📰 Generating *The Weekly Express* Sunday PDF & sending to BULLS...", parse_mode: "Markdown" });
+    }
+    try {
+      const pyExe = this._resolvePythonExecutable();
+      const result = await this._runCommand(pyExe, ["main.py", "--weekly"], config.pythonPipelineDir);
+      const timeTag = new Date().toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" });
+      if (result.code !== 0) {
+        this.lastRunSummary = `❌ Weekly PDF failed (${triggerLabel} @ ${timeTag})`;
+        if (chatId) {
+          const snippet = (result.stderr || result.stdout || "Unknown error").slice(-500);
+          await this._sendMenu(chatId, `❌ Weekly PDF failed:\n\`${snippet}\``);
+        }
+        return;
+      }
+      this.lastRunSummary = `✅ Sent Weekly Express PDF (${triggerLabel} @ ${timeTag})`;
+      if (chatId) {
+        await this._sendMenu(chatId, "✅ *The Weekly Express* PDF has been sent to *BULLS* on WhatsApp!");
+      }
+    } finally {
+      this.isPipelineBusy = false;
     }
   }
 

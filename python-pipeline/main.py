@@ -11,7 +11,7 @@ from typing import List
 
 from config import Settings, get_settings
 from processing import NewsAnalyzer, NewsDeduplicator, NewsFilter, NewsRanker
-from reporting import ReportFormatter, WhatsAppReportSender
+from reporting import ReportFormatter, WeeklyExpressPDFGenerator, WhatsAppReportSender
 from scrapers import BseAnnouncementsScraper, NseAnnouncementsScraper, RawArticle, RssNewsScraper
 from storage import StockPulseDB
 
@@ -120,12 +120,62 @@ def run_pipeline(
         return 1
 
 
+def run_weekly_express(
+    settings: Settings,
+    dry_run: bool = False,
+    skip_nse: bool = False,
+    skip_bse: bool = False,
+    save_report_path: Path | None = None,
+) -> int:
+    logger = logging.getLogger("stockpulse.weekly")
+    db = StockPulseDB(settings.db_path)
+
+    stories = db.get_weekly_stories(days=7, limit=28)
+    if len(stories) < 8:
+        logger.info("Weekly DB has %d stories; running fresh collection to enrich edition.", len(stories))
+        raw_articles: List[RawArticle] = []
+        if not skip_nse:
+            raw_articles.extend(NseAnnouncementsScraper(settings).fetch())
+        if not skip_bse:
+            raw_articles.extend(BseAnnouncementsScraper(settings).fetch())
+        raw_articles.extend(RssNewsScraper(settings).fetch())
+        filtered = NewsFilter(settings).filter_articles(raw_articles)
+        unique_articles = NewsDeduplicator().deduplicate(filtered)
+        analyzed = NewsAnalyzer().analyze_many(unique_articles)
+        for item in analyzed:
+            item.importance_score = item.importance * 10.0
+        db.save_articles(analyzed, selected_urls=set(), report_date=None)
+        stories = db.get_weekly_stories(days=7, limit=28)
+
+    now_ist = datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)
+    date_iso = now_ist.strftime("%Y-%m-%d")
+    pdf_path = save_report_path or (Path(__file__).resolve().parent.parent / "reports" / f"The_Weekly_Express_{date_iso}.pdf")
+
+    WeeklyExpressPDFGenerator().generate(stories, pdf_path)
+    logger.info("Generated The Weekly Express PDF (%d stories): %s", len(stories), pdf_path)
+
+    if dry_run:
+        logger.info("DRY_RUN enabled: skipping WhatsApp PDF delivery.")
+        print(f"Weekly Express PDF generated: {pdf_path}")
+        return 0
+
+    sender = WhatsAppReportSender(settings)
+    caption = (
+        f"📰 *THE WEEKLY EXPRESS* — Sunday Edition ({now_ist.strftime('%d %b %Y')})\n"
+        f"📊 {len(stories)} Top Market, Corporate & Geopolitical Stories\n"
+        "⚠️ _Informational purposes only._"
+    )
+    sender.send_pdf(pdf_path=pdf_path, caption=caption, report_date=date_iso)
+    return 0
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="StockPulse Indian Stock Market WhatsApp Bot Pipeline")
     parser.add_argument("--dry-run", action="store_true", help="Run full pipeline and print report without sending")
+    parser.add_argument("--weekly", action="store_true", help="Generate and send The Weekly Express Sunday PDF")
     parser.add_argument("--skip-nse", action="store_true", help="Skip NSE India scraper")
     parser.add_argument("--skip-bse", action="store_true", help="Skip BSE India scraper")
-    parser.add_argument("--output", type=Path, default=None, help="Optional path to save generated report text")
+    parser.add_argument("--output", type=Path, default=None, help="Optional path to save generated report text or PDF")
     return parser.parse_args()
 
 
@@ -133,11 +183,20 @@ if __name__ == "__main__":
     args = parse_args()
     cfg = get_settings()
     configure_logging(cfg.log_level)
-    exit_code = run_pipeline(
-        settings=cfg,
-        dry_run=args.dry_run or cfg.dry_run,
-        skip_nse=args.skip_nse,
-        skip_bse=args.skip_bse,
-        save_report_path=args.output,
-    )
+    if args.weekly:
+        exit_code = run_weekly_express(
+            settings=cfg,
+            dry_run=args.dry_run or cfg.dry_run,
+            skip_nse=args.skip_nse,
+            skip_bse=args.skip_bse,
+            save_report_path=args.output,
+        )
+    else:
+        exit_code = run_pipeline(
+            settings=cfg,
+            dry_run=args.dry_run or cfg.dry_run,
+            skip_nse=args.skip_nse,
+            skip_bse=args.skip_bse,
+            save_report_path=args.output,
+        )
     sys.exit(exit_code)
