@@ -176,7 +176,14 @@ class WeeklyExpressPDFGenerator:
         ]))
         flowables.append(masthead_tbl)
         flowables.append(HRFlowable(width="100%", thickness=2.0, color=INK, spaceBefore=1, spaceAfter=1))
-        flowables.append(HRFlowable(width="100%", thickness=0.6, color=INK, spaceBefore=0, spaceAfter=4))
+        flowables.append(
+            Paragraph(
+                f"Vol. I, No. {now_ist.isocalendar()[1]}  •  MUMBAI / NEW DELHI EDITION  •  "
+                f"WEEKLY COVERAGE: {escape(week_range_str.upper())}  •  NSE • BSE • GLOBAL MACRO",
+                styles["FolioBar"],
+            )
+        )
+        flowables.append(HRFlowable(width="100%", thickness=0.6, color=INK, spaceBefore=1, spaceAfter=4))
 
         # === 2. TOP 4-BOX TEASER STRIP (like The Hindu front-page ears) ===
         teasers = stories[1:5] if len(stories) > 4 else stories[:4]
@@ -240,6 +247,33 @@ class WeeklyExpressPDFGenerator:
                 sidebar_flow.append(Paragraph(f'<a href="{escape(sb_url)}" color="#1E3A8A"><u>Details →</u></a>', styles["ReadLink"]))
             sidebar_flow.append(HRFlowable(width="100%", thickness=0.4, color=RULE_LIGHT, spaceBefore=2, spaceAfter=4))
 
+        # "INSIDE THIS ISSUE" index box in left sidebar
+        pos_c = sum(1 for s in stories if s.get("sentiment") == "Positive")
+        neg_c = sum(1 for s in stories if s.get("sentiment") == "Negative")
+        neu_c = sum(1 for s in stories if s.get("sentiment") == "Neutral")
+        sidebar_flow.append(
+            Table(
+                [[Paragraph(
+                    "<b>INSIDE THIS ISSUE</b><br/>"
+                    "• Markets &amp; Equities .... P. 2<br/>"
+                    "• Corporate &amp; Earnings .. P. 2<br/>"
+                    "• Banking, RBI &amp; Policy . P. 3<br/>"
+                    "• Geopolitics &amp; Global .. P. 3<br/>"
+                    f"<b>PULSE:</b> +{pos_c} / -{neg_c} / ~{neu_c}",
+                    styles["IndexBox"],
+                )]],
+                colWidths=[left_w - 4],
+                style=TableStyle([
+                    ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#F3F4F6")),
+                    ("BOX", (0, 0), (-1, -1), 0.5, RULE_DARK),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 4),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+                    ("TOPPADDING", (0, 0), (-1, -1), 3),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+                ]),
+            )
+        )
+
         # Center Lead Story
         center_flow: list = []
         if stories:
@@ -257,11 +291,19 @@ class WeeklyExpressPDFGenerator:
                 )
             )
             if lead_url in image_cache and image_cache[lead_url]:
-                lead_img = self._make_rl_image(image_cache[lead_url], center_w - 6, 48 * mm)
+                lead_img = self._make_rl_image(image_cache[lead_url], center_w - 6, 46 * mm)
                 if lead_img:
                     center_flow.append(lead_img)
-                    center_flow.append(Spacer(1, 3))
-            center_flow.append(Paragraph(escape(str(lead.get("explanation", ""))), styles["LeadBody"]))
+                    center_flow.append(
+                        Paragraph(
+                            f"<i>File Photo ({lead_src}): {escape(str(lead.get('company', 'Indian Market')))} — {escape(str(lead.get('sector', 'Markets')))}</i>",
+                            styles["PhotoCaption"],
+                        )
+                    )
+            expl_txt = str(lead.get("explanation", "")).strip()
+            if expl_txt:
+                drop_cap = f'<font size="16" face="Times-Bold"><b>{escape(expl_txt[0])}</b></font>{escape(expl_txt[1:])}'
+                center_flow.append(Paragraph(drop_cap, styles["LeadBody"]))
             if lead_url:
                 center_flow.append(Paragraph(f'<a href="{escape(lead_url)}" color="#1E3A8A"><u>Read Full Article &amp; Details →</u></a>', styles["ReadLink"]))
 
@@ -519,6 +561,18 @@ class WeeklyExpressPDFGenerator:
             "MetaTiny": ParagraphStyle(
                 "MetaTiny", parent=base["Normal"], fontName="Helvetica", fontSize=6.2, leading=8,
                 textColor=MUTED, spaceAfter=2,
+            ),
+            "FolioBar": ParagraphStyle(
+                "FolioBar", parent=base["Normal"], fontName="Helvetica-Bold", fontSize=6.2, leading=8,
+                alignment=TA_CENTER, textColor=MUTED, spaceAfter=1,
+            ),
+            "IndexBox": ParagraphStyle(
+                "IndexBox", parent=base["Normal"], fontName="Helvetica", fontSize=6.5, leading=8.8,
+                textColor=INK,
+            ),
+            "PhotoCaption": ParagraphStyle(
+                "PhotoCaption", parent=base["Normal"], fontName="Times-Italic", fontSize=6.5, leading=8,
+                textColor=MUTED, spaceBefore=1, spaceAfter=3,
             ),
             "LeadBody": ParagraphStyle(
                 "LeadBody", parent=base["Normal"], fontName="Times-Roman", fontSize=9, leading=11.5,
