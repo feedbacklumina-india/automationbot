@@ -189,8 +189,8 @@ class WeeklyExpressPDFGenerator:
             for t in teasers:
                 t_url = str(t.get("canonical_url", ""))
                 t_img = self._make_rl_image(image_cache[t_url], 16 * mm, 13 * mm) if t_url in image_cache else None
-                t_title = escape(self._short_text(str(t.get("title", "")), 58))
-                t_sec = escape(str(t.get("sector", "Market")))
+                t_title = self._pdf_safe(self._short_text(str(t.get("title", "")), 58))
+                t_sec = self._pdf_safe(str(t.get("sector", "Market")))
                 t_txt = Paragraph(f"<b>{t_title}</b><br/><font color='#B91C1C' size=6.5>{t_sec}</font>", styles["TeaserText"])
                 if t_img:
                     cell = Table([[t_img, t_txt]], colWidths=[17 * mm, (usable_w / len(teasers)) - 19 * mm])
@@ -234,14 +234,14 @@ class WeeklyExpressPDFGenerator:
             Spacer(1, 4),
         ]
         for sb in sidebar_items:
-            sb_src = escape(str(sb.get("source", "")))
-            sb_dt = escape(self._format_ist_dt(sb.get("published_at")))
+            sb_src = self._pdf_safe(str(sb.get("source", "")))
+            sb_dt = self._pdf_safe(self._format_ist_dt(sb.get("published_at")))
             sb_url = str(sb.get("canonical_url", ""))
-            sidebar_flow.append(Paragraph(f"<b>{escape(self._short_text(str(sb.get('title', '')), 75))}</b>", styles["SideHeadline"]))
-            sidebar_flow.append(Paragraph(f"{sb_src} • {sb_dt}", styles["MetaTiny"]))
-            sidebar_flow.append(Paragraph(escape(self._short_text(str(sb.get("explanation", "")), 100)), styles["SideBody"]))
+            sidebar_flow.append(Paragraph(f"<b>{self._pdf_safe(self._short_text(str(sb.get('title', '')), 75))}</b>", styles["SideHeadline"]))
+            sidebar_flow.append(Paragraph(f"{sb_src} | {sb_dt}", styles["MetaTiny"]))
+            sidebar_flow.append(Paragraph(self._pdf_safe(self._short_text(str(sb.get("explanation", "")), 100)), styles["SideBody"]))
             if sb_url:
-                sidebar_flow.append(Paragraph(f'<a href="{escape(sb_url)}" color="#1E3A8A"><u>Details →</u></a>', styles["ReadLink"]))
+                sidebar_flow.append(Paragraph(f'<a href="{escape(sb_url)}" color="#1E3A8A"><u>Details >></u></a>', styles["ReadLink"]))
             sidebar_flow.append(HRFlowable(width="100%", thickness=0.4, color=RULE_LIGHT, spaceBefore=2, spaceAfter=4))
 
         # "INSIDE THIS ISSUE" index box in left sidebar
@@ -276,14 +276,14 @@ class WeeklyExpressPDFGenerator:
         if stories:
             lead = stories[0]
             lead_url = str(lead.get("canonical_url", ""))
-            lead_src = escape(str(lead.get("source", "Market Wire")))
-            lead_dt = escape(self._format_ist_dt(lead.get("published_at")))
-            center_flow.append(Paragraph(escape(str(lead.get("title", ""))), styles["LeadHeadline"]))
+            lead_src = self._pdf_safe(str(lead.get("source", "Market Wire")))
+            lead_dt = self._pdf_safe(self._format_ist_dt(lead.get("published_at")))
+            center_flow.append(Paragraph(self._pdf_safe(str(lead.get("title", ""))), styles["LeadHeadline"]))
             center_flow.append(
                 Paragraph(
-                    f"<b>{escape(str(lead.get('company', 'Indian Market')).upper())}</b>  •  "
-                    f"From: <b>{lead_src}</b>  •  {lead_dt}  •  "
-                    f"{escape(str(lead.get('sentiment', 'Neutral')))} ({lead.get('importance', 8)}/10)",
+                    f"<b>{self._pdf_safe(str(lead.get('company', 'Indian Market')).upper())}</b>  |  "
+                    f"From: <b>{lead_src}</b>  |  {lead_dt}  |  "
+                    f"{self._pdf_safe(str(lead.get('sentiment', 'Neutral')))} ({lead.get('importance', 8)}/10)",
                     styles["Byline"],
                 )
             )
@@ -293,35 +293,35 @@ class WeeklyExpressPDFGenerator:
                     center_flow.append(lead_img)
                     center_flow.append(
                         Paragraph(
-                            f"<i>File Photo ({lead_src}): {escape(str(lead.get('company', 'Indian Market')))} — {escape(str(lead.get('sector', 'Markets')))}</i>",
+                            f"<i>File Photo ({lead_src}): {self._pdf_safe(str(lead.get('company', 'Indian Market')))} - {self._pdf_safe(str(lead.get('sector', 'Markets')))}</i>",
                             styles["PhotoCaption"],
                         )
                     )
             expl_txt = str(lead.get("explanation", "")).strip()
             if expl_txt:
-                drop_cap = f'<font size="16" face="Times-Bold"><b>{escape(expl_txt[0])}</b></font>{escape(expl_txt[1:])}'
+                drop_cap = f'<font size="16" face="Times-Bold"><b>{self._pdf_safe(expl_txt[0])}</b></font>{self._pdf_safe(expl_txt[1:])}'
                 center_flow.append(Paragraph(drop_cap, styles["LeadBody"]))
             if lead_url:
-                center_flow.append(Paragraph(f'<a href="{escape(lead_url)}" color="#1E3A8A"><u>Read Full Article &amp; Details →</u></a>', styles["ReadLink"]))
+                center_flow.append(Paragraph(f'<a href="{escape(lead_url)}" color="#1E3A8A"><u>Read Full Article &amp; Details >></u></a>', styles["ReadLink"]))
 
         # Right Column Story
         right_flow: list = []
         right_story = stories[8] if len(stories) > 8 else (stories[1] if len(stories) > 1 else None)
         if right_story:
             r_url = str(right_story.get("canonical_url", ""))
-            r_src = escape(str(right_story.get("source", "")))
-            r_dt = escape(self._format_ist_dt(right_story.get("published_at")))
-            right_flow.append(Paragraph(escape(str(right_story.get("sector", "MARKET")).upper()), styles["KickerRed"]))
-            right_flow.append(Paragraph(escape(str(right_story.get("title", ""))), styles["RightHeadline"]))
-            right_flow.append(Paragraph(f"From: <b>{r_src}</b> • {r_dt}", styles["MetaTiny"]))
+            r_src = self._pdf_safe(str(right_story.get("source", "")))
+            r_dt = self._pdf_safe(self._format_ist_dt(right_story.get("published_at")))
+            right_flow.append(Paragraph(self._pdf_safe(str(right_story.get("sector", "MARKET")).upper()), styles["KickerRed"]))
+            right_flow.append(Paragraph(self._pdf_safe(str(right_story.get("title", ""))), styles["RightHeadline"]))
+            right_flow.append(Paragraph(f"From: <b>{r_src}</b> | {r_dt}", styles["MetaTiny"]))
             if r_url in image_cache and image_cache[r_url]:
                 r_img = self._make_rl_image(image_cache[r_url], right_w - 6, 28 * mm)
                 if r_img:
                     right_flow.append(r_img)
                     right_flow.append(Spacer(1, 2))
-            right_flow.append(Paragraph(escape(str(right_story.get("explanation", ""))), styles["ArticleBody"]))
+            right_flow.append(Paragraph(self._pdf_safe(str(right_story.get("explanation", ""))), styles["ArticleBody"]))
             if r_url:
-                right_flow.append(Paragraph(f'<a href="{escape(r_url)}" color="#1E3A8A"><u>Read Full Details →</u></a>', styles["ReadLink"]))
+                right_flow.append(Paragraph(f'<a href="{escape(r_url)}" color="#1E3A8A"><u>Read Full Details >></u></a>', styles["ReadLink"]))
 
         grid_tbl = Table([[sidebar_flow, center_flow, right_flow]], colWidths=[left_w, center_w, right_w])
         grid_tbl.setStyle(TableStyle([
