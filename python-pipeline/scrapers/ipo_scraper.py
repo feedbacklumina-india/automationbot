@@ -75,30 +75,31 @@ class IpoScraper:
         return collected[:10]
 
     def _fetch_ipo_news(self, query_text: str) -> List[dict]:
+        """Fetch direct publisher IPO news from Economic Times & Business Standard RSS (no Google News links)."""
         items: List[dict] = []
-        query = quote_plus(query_text)
-        url = f"https://news.google.com/rss/search?q={query}+when:7d&hl=en-IN&gl=IN&ceid=IN:en"
-        try:
-            resp = self.session.get(url, timeout=12)
-            resp.raise_for_status()
-            parsed = feedparser.parse(resp.content)
-            for entry in parsed.entries[:8]:
-                raw_title = clean_html_text(entry.get("title"))
-                link = clean_html_text(entry.get("link"))
-                if not raw_title or not link:
-                    continue
-                source = "Market Wire"
-                title = raw_title
-                if " - " in raw_title:
-                    parts = raw_title.rsplit(" - ", 1)
-                    if len(parts[1]) <= 40:
-                        title, source = parts[0].strip(), parts[1].strip()
-                items.append({
-                    "title": title,
-                    "source": source,
-                    "published": clean_html_text(entry.get("published") or ""),
-                    "url": link,
-                })
-        except Exception as exc:
-            logger.warning("IPO news RSS fetch failed: %s", exc)
-        return items
+        feeds = [
+            ("Economic Times", "https://economictimes.indiatimes.com/markets/ipos/fpos/rssfeeds/14655708.cms"),
+            ("Business Standard", "https://www.business-standard.com/rss/markets-106.rss"),
+        ]
+        keywords = [w.lower() for w in query_text.split() if len(w) > 2]
+        for source_name, url in feeds:
+            try:
+                resp = self.session.get(url, timeout=10)
+                resp.raise_for_status()
+                parsed = feedparser.parse(resp.content)
+                for entry in parsed.entries[:25]:
+                    title = clean_html_text(entry.get("title"))
+                    link = clean_html_text(entry.get("link"))
+                    if not title or not link:
+                        continue
+                    t_lower = title.lower()
+                    if "ipo" in t_lower or "drhp" in t_lower or "listing" in t_lower or any(k in t_lower for k in keywords[:2]):
+                        items.append({
+                            "title": title,
+                            "source": source_name,
+                            "published": clean_html_text(entry.get("published") or ""),
+                            "url": link,
+                        })
+            except Exception as exc:
+                logger.warning("IPO RSS fetch failed for %s: %s", source_name, exc)
+        return items[:8]

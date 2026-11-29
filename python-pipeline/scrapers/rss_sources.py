@@ -37,13 +37,7 @@ RSS_FEEDS: List[Tuple[str, str, str]] = [
     ("Business Standard", "https://www.business-standard.com/rss/international-116.rss", "Geopolitics"),
 ]
 
-GOOGLE_NEWS_QUERIES: List[Tuple[str, str]] = [
-    ("Indian stock market NSE BSE corporate news", "Markets"),
-    ("RBI SEBI policy Indian economy FII DII", "Macro & Policy"),
-    ("quarterly results acquisition order win NSE BSE company", "Corporate"),
-    ("geopolitics crude oil US Fed tariff India stock market rupee", "Geopolitics"),
-    ("Middle East Russia Ukraine China trade war India economy market", "Geopolitics"),
-]
+GOOGLE_NEWS_QUERIES: List[Tuple[str, str]] = []
 
 
 class RssNewsScraper:
