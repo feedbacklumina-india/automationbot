@@ -387,7 +387,7 @@ class WeeklyExpressPDFGenerator:
                 flowables.extend(self._render_article_block(item, styles, image_cache, col2_w - 6))
 
         # === 6. DEDICATED FINAL PAGE: IPO WATCH & ANALYSIS ===
-        if ipo_data and (ipo_data.get("issues") or ipo_data.get("news")):
+        if ipo_data and (ipo_data.get("issues") or ipo_data.get("news") or ipo_data.get("listed_news")):
             flowables.append(NextPageTemplate("IpoPage"))
             flowables.append(FrameBreak())
             flowables.append(HRFlowable(width="100%", thickness=2.0, color=ACCENT_RED, spaceBefore=2, spaceAfter=3))
@@ -431,9 +431,9 @@ class WeeklyExpressPDFGenerator:
 
             ipo_news = ipo_data.get("news", [])
             if ipo_news:
-                flowables.append(Paragraph("RECENT IPO NEWS, GMP & ANALYST BUZZ", styles["KickerRed"]))
+                flowables.append(Paragraph("UPCOMING IPOs: PRICE BANDS, GMP & ANALYST BUZZ", styles["KickerRed"]))
                 flowables.append(Spacer(1, 3))
-                for n in ipo_news:
+                for n in ipo_news[:5]:
                     n_title = self._pdf_safe(n.get("title", ""))
                     n_src = self._pdf_safe(n.get("source", "Market Wire"))
                     n_dt = self._pdf_safe(self._format_ist_dt(n.get("published")))
@@ -442,6 +442,22 @@ class WeeklyExpressPDFGenerator:
                     flowables.append(Paragraph(f"From: <b>{n_src}</b> | {n_dt}", styles["MetaTiny"]))
                     if n_url:
                         flowables.append(Paragraph(f'<a href="{escape(n_url)}" color="#1E3A8A"><u>Read IPO Analysis &amp; Details >></u></a>', styles["ReadLink"]))
+                    flowables.append(HRFlowable(width="100%", thickness=0.4, color=RULE_LIGHT, spaceBefore=2, spaceAfter=4))
+
+            listed_news = ipo_data.get("listed_news", [])
+            if listed_news:
+                flowables.append(Spacer(1, 5))
+                flowables.append(Paragraph("LAST WEEK LISTED IPOs & MARKET PERFORMANCE", styles["KickerRed"]))
+                flowables.append(Spacer(1, 3))
+                for ln in listed_news[:5]:
+                    ln_title = self._pdf_safe(ln.get("title", ""))
+                    ln_src = self._pdf_safe(ln.get("source", "Market Wire"))
+                    ln_dt = self._pdf_safe(self._format_ist_dt(ln.get("published")))
+                    ln_url = str(ln.get("url", ""))
+                    flowables.append(Paragraph(f"<b>{ln_title}</b>", styles["ArticleHeadline"]))
+                    flowables.append(Paragraph(f"From: <b>{ln_src}</b> | {ln_dt}", styles["MetaTiny"]))
+                    if ln_url:
+                        flowables.append(Paragraph(f'<a href="{escape(ln_url)}" color="#1E3A8A"><u>Check Listing &amp; Share Details >></u></a>', styles["ReadLink"]))
                     flowables.append(HRFlowable(width="100%", thickness=0.4, color=RULE_LIGHT, spaceBefore=2, spaceAfter=4))
 
             flowables.append(Spacer(1, 6))

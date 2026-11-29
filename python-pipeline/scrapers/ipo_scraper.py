@@ -27,9 +27,15 @@ class IpoScraper:
 
     def fetch(self) -> Dict[str, List[dict]]:
         issues = self._fetch_nse_ipos()
-        news = self._fetch_ipo_news()
-        logger.info("IPO Scraper collected %d NSE issues and %d IPO news items", len(issues), len(news))
-        return {"issues": issues, "news": news}
+        news = self._fetch_ipo_news("upcoming IPO India NSE BSE price band subscription GMP")
+        listed_news = self._fetch_ipo_news("IPO listing gain OR discount NSE BSE share price debut")
+        logger.info(
+            "IPO Scraper collected %d NSE issues, %d upcoming IPO news, %d listed IPO items",
+            len(issues),
+            len(news),
+            len(listed_news),
+        )
+        return {"issues": issues, "news": news, "listed_news": listed_news}
 
     def _fetch_nse_ipos(self) -> List[dict]:
         collected: List[dict] = []
@@ -66,9 +72,9 @@ class IpoScraper:
             logger.warning("NSE IPO fetch failed (non-fatal): %s", exc)
         return collected[:10]
 
-    def _fetch_ipo_news(self) -> List[dict]:
+    def _fetch_ipo_news(self, query_text: str) -> List[dict]:
         items: List[dict] = []
-        query = quote_plus("upcoming IPO India NSE BSE price band subscription GMP")
+        query = quote_plus(query_text)
         url = f"https://news.google.com/rss/search?q={query}+when:7d&hl=en-IN&gl=IN&ceid=IN:en"
         try:
             resp = self.session.get(url, timeout=12)
