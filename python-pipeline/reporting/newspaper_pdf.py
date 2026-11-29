@@ -50,10 +50,10 @@ class WeeklyExpressPDFGenerator:
     """Renders 'THE WEEKLY EXPRESS' in a classic Indian broadsheet newspaper layout."""
 
     SECTIONS = [
-        ("MARKETS & EQUITIES", "Nifty, Sensex, FII/DII Flows & Movers"),
-        ("CORPORATE & EARNINGS", "NSE/BSE Filings, Results, M&A & Orders"),
-        ("BANKING, RBI & POLICY", "RBI, SEBI, Regulation & Macro Economy"),
-        ("GEOPOLITICS & GLOBAL MACRO", "Crude Oil, US Fed, Tariffs & Global Cues"),
+        ("GEOPOLITICS & GLOBAL SHOCKWAVES", "Crude Oil, US Fed, Tariffs & Global Cues"),
+        ("DALAL STREET & MARKET MOVERS", "Nifty, Sensex, FII/DII Flows & Movers"),
+        ("CORPORATE DEALS & EARNINGS", "NSE/BSE Filings, Results, M&A & Orders"),
+        ("RBI, SEBI & POLICY WATCH", "Rates, Regulation & Macro Economy"),
     ]
 
     USER_AGENT = (
@@ -72,7 +72,7 @@ class WeeklyExpressPDFGenerator:
         ist = timezone(timedelta(hours=5, minutes=30))
         now_ist = (edition_dt or datetime.now(timezone.utc)).astimezone(ist)
         monday_ist = now_ist - timedelta(days=now_ist.weekday())
-        week_range_str = f"{monday_ist.strftime('%d %b').lstrip('0')} – {now_ist.strftime('%d %b %Y').lstrip('0')}"
+        week_range_str = f"{monday_ist.strftime('%d %b').lstrip('0')} - {now_ist.strftime('%d %b %Y').lstrip('0')}"
         date_str = now_ist.strftime("%A, %d %B %Y").lstrip("0")
 
         page_w, page_h = A4
@@ -111,7 +111,7 @@ class WeeklyExpressPDFGenerator:
                 # Inner page running header
                 canvas.setFont("Times-Bold", 8)
                 canvas.setFillColor(MUTED)
-                canvas.drawString(margin, page_h - margin + 1.5 * mm, f"THE WEEKLY EXPRESS  •  {week_range_str.upper()}")
+                canvas.drawString(margin, page_h - margin + 1.5 * mm, f"THE WEEKLY EXPRESS  |  {week_range_str.upper()}")
                 canvas.drawRightString(page_w - margin, page_h - margin + 1.5 * mm, date_str.upper())
                 canvas.setStrokeColor(RULE_DARK)
                 canvas.setLineWidth(0.7)
@@ -123,7 +123,7 @@ class WeeklyExpressPDFGenerator:
             canvas.line(margin, margin + 4.5 * mm, page_w - margin, margin + 4.5 * mm)
             canvas.setFont("Times-Roman", 7.5)
             canvas.setFillColor(MUTED)
-            canvas.drawString(margin, margin + 1 * mm, "StockPulse News Bot  •  Monday–Sunday Edition  •  Informational purposes only.")
+            canvas.drawString(margin, margin + 1 * mm, "BULLS by InvestQ India  |  Monday-Sunday Edition  |  Informational purposes only.")
             canvas.drawRightString(page_w - margin, margin + 1 * mm, f"Page {doc.page}")
             canvas.restoreState()
 
@@ -161,11 +161,11 @@ class WeeklyExpressPDFGenerator:
         # === 1. THE HINDU-STYLE MASTHEAD ===
         masthead_tbl = Table(
             [[
-                Paragraph(f"<b>STOCKPULSE</b><br/>Indian Markets<br/>{escape(week_range_str)}", styles["MastLeft"]),
-                Paragraph(f"<font size=7.5>{escape(date_str.upper())}</font><br/>THE WEEKLY EXPRESS", styles["Masthead"]),
-                Paragraph("<b>SUNDAY EDITION</b><br/>Mon–Sun Digest<br/>Price: ₹0 (Free)", styles["MastRight"]),
+                Paragraph(f"<b>BULLS by InvestQ India</b><br/>Indian Markets<br/>{self._pdf_safe(week_range_str)}", styles["MastLeft"]),
+                Paragraph(f"<font size=7.5>{self._pdf_safe(date_str.upper())}</font><br/>THE WEEKLY EXPRESS", styles["Masthead"]),
+                Paragraph("<b>SUNDAY EDITION</b><br/>Mon-Sun Digest<br/>Price: Rs. 5 / Free", styles["MastRight"]),
             ]],
-            colWidths=[usable_w * 0.20, usable_w * 0.60, usable_w * 0.20],
+            colWidths=[usable_w * 0.22, usable_w * 0.56, usable_w * 0.22],
         )
         masthead_tbl.setStyle(TableStyle([
             ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
@@ -178,8 +178,8 @@ class WeeklyExpressPDFGenerator:
         flowables.append(HRFlowable(width="100%", thickness=2.0, color=INK, spaceBefore=1, spaceAfter=1))
         flowables.append(
             Paragraph(
-                f"Vol. I, No. {now_ist.isocalendar()[1]}  •  MUMBAI / NEW DELHI EDITION  •  "
-                f"WEEKLY COVERAGE: {escape(week_range_str.upper())}  •  NSE • BSE • GLOBAL MACRO",
+                f"Vol. I, No. {now_ist.isocalendar()[1]}  |  MUMBAI / NEW DELHI EDITION  |  "
+                f"WEEKLY COVERAGE: {self._pdf_safe(week_range_str.upper())}  |  NSE | BSE | GLOBAL MACRO",
                 styles["FolioBar"],
             )
         )
@@ -337,28 +337,31 @@ class WeeklyExpressPDFGenerator:
         flowables.append(grid_tbl)
         flowables.append(HRFlowable(width="100%", thickness=1.0, color=INK, spaceBefore=6, spaceAfter=5))
 
-        # === 4. BOTTOM FRONT-PAGE FEATURED STRIP (2 stories side by side) ===
-        bottom_pair = stories[9:11] if len(stories) > 10 else []
+        # === 4. BOTTOM FRONT-PAGE FEATURED STRIP (3 stories side by side to fill space cleanly) ===
+        bottom_pair = stories[9:12] if len(stories) > 11 else stories[9:11]
         if bottom_pair:
             bp_cells = []
             for bp in bottom_pair:
                 bp_url = str(bp.get("canonical_url", ""))
-                bp_src = escape(str(bp.get("source", "")))
-                bp_dt = escape(self._format_ist_dt(bp.get("published_at")))
+                bp_src = self._pdf_safe(str(bp.get("source", "")))
+                bp_dt = self._pdf_safe(self._format_ist_dt(bp.get("published_at")))
                 cell_flow = [
-                    Paragraph(escape(str(bp.get("title", ""))), styles["SubLeadHeadline"]),
-                    Paragraph(f"From: <b>{bp_src}</b> • {bp_dt} • {bp.get('sentiment', 'Neutral')} ({bp.get('importance', 7)}/10)", styles["MetaTiny"]),
-                    Paragraph(escape(str(bp.get("explanation", ""))), styles["ArticleBody"]),
+                    Paragraph(self._pdf_safe(str(bp.get("sector", "MARKET")).upper()), styles["KickerRed"]),
+                    Paragraph(self._pdf_safe(str(bp.get("title", ""))), styles["SubLeadHeadline"]),
+                    Paragraph(f"From: <b>{bp_src}</b> | {bp_dt} | {bp.get('sentiment', 'Neutral')} ({bp.get('importance', 7)}/10)", styles["MetaTiny"]),
+                    Paragraph(self._pdf_safe(str(bp.get("explanation", ""))), styles["ArticleBody"]),
                 ]
                 if bp_url:
-                    cell_flow.append(Paragraph(f'<a href="{escape(bp_url)}" color="#1E3A8A"><u>Read Full Details →</u></a>', styles["ReadLink"]))
+                    cell_flow.append(Paragraph(f'<a href="{escape(bp_url)}" color="#1E3A8A"><u>Read Full Details >></u></a>', styles["ReadLink"]))
                 bp_cells.append(cell_flow)
             bp_tbl = Table([bp_cells], colWidths=[usable_w / len(bp_cells)] * len(bp_cells))
             bp_tbl.setStyle(TableStyle([
                 ("VALIGN", (0, 0), (-1, -1), "TOP"),
                 ("LINEAFTER", (0, 0), (-2, -1), 0.5, RULE_LIGHT),
-                ("LEFTPADDING", (0, 0), (-1, -1), 4),
-                ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+                ("LEFTPADDING", (0, 0), (-1, -1), 5),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+                ("TOPPADDING", (0, 0), (-1, -1), 2),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
             ]))
             flowables.append(bp_tbl)
 
@@ -384,9 +387,26 @@ class WeeklyExpressPDFGenerator:
         return output_path
 
     @staticmethod
+    def _pdf_safe(text: str) -> str:
+        """Replace Unicode glyphs unsupported by ReportLab Type1 fonts (preventing ■ boxes)."""
+        cleaned = (
+            text.replace("₹", "Rs. ")
+            .replace("•", "|")
+            .replace("→", ">>")
+            .replace("–", "-")
+            .replace("—", "-")
+            .replace("‘", "'")
+            .replace("’", "'")
+            .replace("“", '"')
+            .replace("”", '"')
+            .replace("…", "...")
+        )
+        return escape(cleaned)
+
+    @staticmethod
     def _short_text(text: str, limit: int) -> str:
         t = " ".join(text.split())
-        return t if len(t) <= limit else t[: limit - 1].rstrip(" ,;:-") + "…"
+        return t if len(t) <= limit else t[: limit - 3].rstrip(" ,;:-") + "..."
 
     @staticmethod
     def _format_ist_dt(raw_dt: str | None) -> str:
@@ -444,13 +464,13 @@ class WeeklyExpressPDFGenerator:
             sec = (s.get("sector") or "").lower()
             cat = (s.get("category") or "").lower()
             if "geopolit" in sec or "geopolit" in cat:
-                buckets["GEOPOLITICS & GLOBAL MACRO"].append(s)
+                buckets["GEOPOLITICS & GLOBAL SHOCKWAVES"].append(s)
             elif "bank" in sec or "macro" in sec or "policy" in cat or "regulatory" in cat:
-                buckets["BANKING, RBI & POLICY"].append(s)
+                buckets["RBI, SEBI & POLICY WATCH"].append(s)
             elif "earnings" in cat or "m&a" in cat or "order" in cat or "corporate" in cat or "dividend" in cat:
-                buckets["CORPORATE & EARNINGS"].append(s)
+                buckets["CORPORATE DEALS & EARNINGS"].append(s)
             else:
-                buckets["MARKETS & EQUITIES"].append(s)
+                buckets["DALAL STREET & MARKET MOVERS"].append(s)
         return buckets
 
     @staticmethod
@@ -468,14 +488,14 @@ class WeeklyExpressPDFGenerator:
         image_cache: Dict[str, Optional[bytes]],
         max_img_w: float,
     ) -> list:
-        company = escape(str(item.get("company", "Indian Market")).upper())
-        sector = escape(str(item.get("sector", "Broad Market")))
-        source = escape(str(item.get("source", "Market Wire")))
-        pub_dt = escape(self._format_ist_dt(item.get("published_at")))
+        company = self._pdf_safe(str(item.get("company", "Indian Market")).upper())
+        sector = self._pdf_safe(str(item.get("sector", "Broad Market")))
+        source = self._pdf_safe(str(item.get("source", "Market Wire")))
+        pub_dt = self._pdf_safe(self._format_ist_dt(item.get("published_at")))
         sentiment = str(item.get("sentiment", "Neutral"))
         imp = item.get("importance", 7)
-        title = escape(str(item.get("title", "")))
-        expl = escape(str(item.get("explanation", "")))
+        title = self._pdf_safe(str(item.get("title", "")))
+        expl = self._pdf_safe(str(item.get("explanation", "")))
         url = str(item.get("canonical_url", ""))
         s_color = self._sentiment_hex(sentiment)
 
@@ -485,15 +505,16 @@ class WeeklyExpressPDFGenerator:
                 f'<font color="{s_color}"><b>[{escape(sentiment)} {imp}/10]</b></font>',
                 styles["ArticleKicker"],
             ),
-            Paragraph(f"From: <b>{source}</b> • {pub_dt}", styles["MetaTiny"]),
+            Paragraph(f"From: <b>{source}</b> | {pub_dt}", styles["MetaTiny"]),
         ]
 
         img_bytes = image_cache.get(url)
         if img_bytes:
             rl_img = self._make_rl_image(img_bytes, max_w=max_img_w, max_h=28 * mm)
             if rl_img:
-                block.append(rl_img)
                 block.append(Spacer(1, 2))
+                block.append(rl_img)
+                block.append(Spacer(1, 3))
 
         block.extend([
             Paragraph(title, styles["ArticleHeadline"]),
@@ -501,9 +522,10 @@ class WeeklyExpressPDFGenerator:
         ])
         if url:
             block.append(
-                Paragraph(f'<a href="{escape(url)}" color="#1E3A8A"><u>Read Full Details →</u></a>', styles["ReadLink"])
+                Paragraph(f'<a href="{escape(url)}" color="#1E3A8A"><u>Read Full Details >></u></a>', styles["ReadLink"])
             )
-        block.append(HRFlowable(width="100%", thickness=0.4, color=RULE_LIGHT, spaceBefore=2, spaceAfter=4))
+        block.append(Spacer(1, 2))
+        block.append(HRFlowable(width="100%", thickness=0.4, color=RULE_LIGHT, spaceBefore=3, spaceAfter=6))
         return block
 
     @staticmethod
