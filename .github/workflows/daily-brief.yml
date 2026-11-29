@@ -51,7 +51,7 @@ jobs:
           WHATSAPP_API_SECRET: ${{ secrets.WHATSAPP_API_SECRET }}
           WHATSAPP_TARGET_GROUP_ID: ${{ secrets.WHATSAPP_TARGET_GROUP_ID }}
           MIN_STORIES: "2"
-          MAX_STORIES: "6"
+          MAX_STORIES: "2"
           LOOKBACK_HOURS: "24"
           SEND_MODE: "one-by-one"
           DRY_RUN: ${{ inputs.dry_run || 'false' }}

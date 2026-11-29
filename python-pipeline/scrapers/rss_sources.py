@@ -102,6 +102,9 @@ class RssNewsScraper:
         if not raw_title or not link:
             return None
 
+        if is_google and "news.google.com" in link:
+            link = link.split("?")[0]
+
         resolved_source = source_name
         title = raw_title
 
