@@ -29,13 +29,15 @@ class IpoScraper:
         issues = self._fetch_nse_ipos()
         news = self._fetch_ipo_news("upcoming IPO India NSE BSE price band subscription GMP")
         listed_news = self._fetch_ipo_news("IPO listing gain OR discount NSE BSE share price debut")
+        drhp_news = self._fetch_ipo_news("DRHP RHP SEBI IPO India financials revenue profit risk")
         logger.info(
-            "IPO Scraper collected %d NSE issues, %d upcoming IPO news, %d listed IPO items",
+            "IPO Scraper collected %d NSE issues, %d upcoming, %d listed, %d DRHP items",
             len(issues),
             len(news),
             len(listed_news),
+            len(drhp_news),
         )
-        return {"issues": issues, "news": news, "listed_news": listed_news}
+        return {"issues": issues, "news": news, "listed_news": listed_news, "drhp_news": drhp_news}
 
     def _fetch_nse_ipos(self) -> List[dict]:
         collected: List[dict] = []

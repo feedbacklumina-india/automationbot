@@ -387,7 +387,7 @@ class WeeklyExpressPDFGenerator:
                 flowables.extend(self._render_article_block(item, styles, image_cache, col2_w - 6))
 
         # === 6. DEDICATED FINAL PAGE: IPO WATCH & ANALYSIS ===
-        if ipo_data and (ipo_data.get("issues") or ipo_data.get("news") or ipo_data.get("listed_news")):
+        if ipo_data and (ipo_data.get("issues") or ipo_data.get("news") or ipo_data.get("listed_news") or ipo_data.get("drhp_news")):
             flowables.append(NextPageTemplate("IpoPage"))
             flowables.append(FrameBreak())
             flowables.append(HRFlowable(width="100%", thickness=2.0, color=ACCENT_RED, spaceBefore=2, spaceAfter=3))
@@ -458,6 +458,33 @@ class WeeklyExpressPDFGenerator:
                     flowables.append(Paragraph(f"From: <b>{ln_src}</b> | {ln_dt}", styles["MetaTiny"]))
                     if ln_url:
                         flowables.append(Paragraph(f'<a href="{escape(ln_url)}" color="#1E3A8A"><u>Check Listing &amp; Share Details >></u></a>', styles["ReadLink"]))
+                    flowables.append(HRFlowable(width="100%", thickness=0.4, color=RULE_LIGHT, spaceBefore=2, spaceAfter=4))
+
+            drhp_news = ipo_data.get("drhp_news", [])
+            if drhp_news:
+                flowables.append(Spacer(1, 5))
+                flowables.append(Paragraph("NEUTRAL DRHP / RHP FUNDAMENTAL & RISK ANALYSIS", styles["KickerRed"]))
+                flowables.append(
+                    Paragraph(
+                        "<i>Balanced, neutral review of SEBI DRHP/RHP filings: financials, OFS vs Fresh Issue, and key risks (no subscribe/avoid calls).</i>",
+                        styles["MetaTiny"],
+                    )
+                )
+                flowables.append(Spacer(1, 3))
+                for dn in drhp_news[:4]:
+                    dn_title = self._pdf_safe(dn.get("title", ""))
+                    dn_src = self._pdf_safe(dn.get("source", "SEBI / Market Wire"))
+                    dn_dt = self._pdf_safe(self._format_ist_dt(dn.get("published")))
+                    dn_url = str(dn.get("url", ""))
+                    flowables.append(Paragraph(f"<b>{dn_title}</b>  <font color='#92400E'>[Neutral Review]</font>", styles["ArticleHeadline"]))
+                    flowables.append(
+                        Paragraph(
+                            f"From: <b>{dn_src}</b> | {dn_dt} | Focus: Revenue/PAT trend, Debt, OFS ratio &amp; Peer Valuation",
+                            styles["MetaTiny"],
+                        )
+                    )
+                    if dn_url:
+                        flowables.append(Paragraph(f'<a href="{escape(dn_url)}" color="#1E3A8A"><u>Read DRHP / Filing Details >></u></a>', styles["ReadLink"]))
                     flowables.append(HRFlowable(width="100%", thickness=0.4, color=RULE_LIGHT, spaceBefore=2, spaceAfter=4))
 
             flowables.append(Spacer(1, 6))
