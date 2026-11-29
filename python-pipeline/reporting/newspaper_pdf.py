@@ -86,12 +86,11 @@ class WeeklyExpressPDFGenerator:
             Frame(margin, margin + 7 * mm, usable_w, front_top_h, id="front_full", topPadding=0, bottomPadding=0, leftPadding=0, rightPadding=0),
         ]
 
-        col3_w = (usable_w - 2 * col_gap) / 3.0
+        col2_w = (usable_w - col_gap) / 2.0
         inner_h = page_h - 2 * margin - 11 * mm
         inner_frames = [
-            Frame(margin, margin + 7 * mm, col3_w, inner_h, id="c1", topPadding=0, bottomPadding=0, leftPadding=0, rightPadding=2),
-            Frame(margin + col3_w + col_gap, margin + 7 * mm, col3_w, inner_h, id="c2", topPadding=0, bottomPadding=0, leftPadding=2, rightPadding=2),
-            Frame(margin + 2 * (col3_w + col_gap), margin + 7 * mm, col3_w, inner_h, id="c3", topPadding=0, bottomPadding=0, leftPadding=2, rightPadding=0),
+            Frame(margin, margin + 7 * mm, col2_w, inner_h, id="c1", topPadding=0, bottomPadding=0, leftPadding=0, rightPadding=3),
+            Frame(margin + col2_w + col_gap, margin + 7 * mm, col2_w, inner_h, id="c2", topPadding=0, bottomPadding=0, leftPadding=3, rightPadding=0),
         ]
 
         def draw_page_chrome(canvas, doc):
@@ -100,13 +99,11 @@ class WeeklyExpressPDFGenerator:
             canvas.rect(0, 0, page_w, page_h, stroke=0, fill=1)
 
             if doc.page > 1:
-                # 3-column vertical rules
-                x1 = margin + col3_w + col_gap / 2.0
-                x2 = margin + 2 * col3_w + 1.5 * col_gap
+                # 2-column vertical divider
+                x1 = margin + col2_w + col_gap / 2.0
                 canvas.setStrokeColor(RULE_LIGHT)
-                canvas.setLineWidth(0.5)
+                canvas.setLineWidth(0.6)
                 canvas.line(x1, margin + 8 * mm, x1, page_h - margin - 5 * mm)
-                canvas.line(x2, margin + 8 * mm, x2, page_h - margin - 5 * mm)
 
                 # Inner page running header
                 canvas.setFont("Times-Bold", 8)
@@ -365,7 +362,7 @@ class WeeklyExpressPDFGenerator:
             ]))
             flowables.append(bp_tbl)
 
-        # === 5. SECTION-WISE 3-COLUMN INNER PAGES ===
+        # === 5. SECTION-WISE 2-COLUMN ADAPTIVE INNER PAGES ===
         flowables.append(NextPageTemplate("InnerPage"))
         flowables.append(FrameBreak())
 
@@ -381,7 +378,7 @@ class WeeklyExpressPDFGenerator:
             flowables.append(HRFlowable(width="100%", thickness=0.5, color=RULE_LIGHT, spaceBefore=1, spaceAfter=4))
 
             for item in items:
-                flowables.extend(self._render_article_block(item, styles, image_cache, col3_w - 4))
+                flowables.extend(self._render_article_block(item, styles, image_cache, col2_w - 6))
 
         doc.build(flowables)
         return output_path
@@ -553,75 +550,75 @@ class WeeklyExpressPDFGenerator:
                 textColor=WHITE,
             ),
             "SideHeadline": ParagraphStyle(
-                "SideHeadline", parent=base["Normal"], fontName="Times-Bold", fontSize=8, leading=9.5,
-                textColor=INK, spaceAfter=1,
+                "SideHeadline", parent=base["Normal"], fontName="Times-Bold", fontSize=9.2, leading=11,
+                textColor=INK, spaceAfter=1.5,
             ),
             "SideBody": ParagraphStyle(
-                "SideBody", parent=base["Normal"], fontName="Times-Roman", fontSize=7.2, leading=9,
-                alignment=TA_JUSTIFY, textColor=INK, spaceAfter=1,
+                "SideBody", parent=base["Normal"], fontName="Times-Roman", fontSize=8.4, leading=10.5,
+                alignment=TA_JUSTIFY, textColor=INK, spaceAfter=1.5,
             ),
             "KickerRed": ParagraphStyle(
-                "KickerRed", parent=base["Normal"], fontName="Helvetica-Bold", fontSize=7, leading=9,
-                textColor=ACCENT_RED, spaceAfter=1,
+                "KickerRed", parent=base["Normal"], fontName="Helvetica-Bold", fontSize=8, leading=10,
+                textColor=ACCENT_RED, spaceAfter=1.5,
             ),
             "LeadHeadline": ParagraphStyle(
-                "LeadHeadline", parent=base["Heading1"], fontName="Times-Bold", fontSize=17, leading=19.5,
+                "LeadHeadline", parent=base["Heading1"], fontName="Times-Bold", fontSize=18, leading=21,
                 textColor=INK, spaceAfter=2,
             ),
             "SubLeadHeadline": ParagraphStyle(
-                "SubLeadHeadline", parent=base["Normal"], fontName="Times-Bold", fontSize=11, leading=13,
+                "SubLeadHeadline", parent=base["Normal"], fontName="Times-Bold", fontSize=11.5, leading=13.5,
                 textColor=INK, spaceAfter=2,
             ),
             "RightHeadline": ParagraphStyle(
-                "RightHeadline", parent=base["Normal"], fontName="Times-Bold", fontSize=10.5, leading=12.5,
+                "RightHeadline", parent=base["Normal"], fontName="Times-Bold", fontSize=11.5, leading=13.5,
                 textColor=INK, spaceAfter=2,
             ),
             "Byline": ParagraphStyle(
-                "Byline", parent=base["Normal"], fontName="Helvetica", fontSize=7, leading=9,
+                "Byline", parent=base["Normal"], fontName="Helvetica", fontSize=7.8, leading=10,
                 textColor=MUTED, spaceAfter=3,
             ),
             "MetaTiny": ParagraphStyle(
-                "MetaTiny", parent=base["Normal"], fontName="Helvetica", fontSize=6.2, leading=8,
+                "MetaTiny", parent=base["Normal"], fontName="Helvetica", fontSize=7.4, leading=9.5,
                 textColor=MUTED, spaceAfter=2,
             ),
             "FolioBar": ParagraphStyle(
-                "FolioBar", parent=base["Normal"], fontName="Helvetica-Bold", fontSize=6.2, leading=8,
+                "FolioBar", parent=base["Normal"], fontName="Helvetica-Bold", fontSize=7.2, leading=9.5,
                 alignment=TA_CENTER, textColor=MUTED, spaceAfter=1,
             ),
             "IndexBox": ParagraphStyle(
-                "IndexBox", parent=base["Normal"], fontName="Helvetica", fontSize=6.5, leading=8.8,
+                "IndexBox", parent=base["Normal"], fontName="Helvetica", fontSize=7.5, leading=10,
                 textColor=INK,
             ),
             "PhotoCaption": ParagraphStyle(
-                "PhotoCaption", parent=base["Normal"], fontName="Times-Italic", fontSize=6.5, leading=8,
+                "PhotoCaption", parent=base["Normal"], fontName="Times-Italic", fontSize=7.2, leading=9,
                 textColor=MUTED, spaceBefore=1, spaceAfter=3,
             ),
             "LeadBody": ParagraphStyle(
-                "LeadBody", parent=base["Normal"], fontName="Times-Roman", fontSize=9, leading=11.5,
+                "LeadBody", parent=base["Normal"], fontName="Times-Roman", fontSize=10.2, leading=13,
                 alignment=TA_JUSTIFY, textColor=INK, spaceAfter=2,
             ),
             "SectionHeader": ParagraphStyle(
-                "SectionHeader", parent=base["Heading2"], fontName="Helvetica-Bold", fontSize=9.5, leading=11.5,
+                "SectionHeader", parent=base["Heading2"], fontName="Helvetica-Bold", fontSize=11, leading=13,
                 textColor=ACCENT_BLUE, spaceAfter=1,
             ),
             "SectionSub": ParagraphStyle(
-                "SectionSub", parent=base["Normal"], fontName="Times-Italic", fontSize=7.5, leading=9.5,
+                "SectionSub", parent=base["Normal"], fontName="Times-Italic", fontSize=8.5, leading=10.5,
                 textColor=MUTED, spaceAfter=2,
             ),
             "ArticleKicker": ParagraphStyle(
-                "ArticleKicker", parent=base["Normal"], fontName="Helvetica", fontSize=6.8, leading=8.5,
+                "ArticleKicker", parent=base["Normal"], fontName="Helvetica", fontSize=7.8, leading=9.8,
                 textColor=INK, spaceAfter=1,
             ),
             "ArticleHeadline": ParagraphStyle(
-                "ArticleHeadline", parent=base["Normal"], fontName="Times-Bold", fontSize=8.8, leading=10.5,
-                textColor=INK, spaceAfter=1.5,
+                "ArticleHeadline", parent=base["Normal"], fontName="Times-Bold", fontSize=10.5, leading=12.5,
+                textColor=INK, spaceAfter=2,
             ),
             "ArticleBody": ParagraphStyle(
-                "ArticleBody", parent=base["Normal"], fontName="Times-Roman", fontSize=7.8, leading=9.8,
-                alignment=TA_JUSTIFY, textColor=INK, spaceAfter=1,
+                "ArticleBody", parent=base["Normal"], fontName="Times-Roman", fontSize=9.2, leading=11.5,
+                alignment=TA_JUSTIFY, textColor=INK, spaceAfter=2,
             ),
             "ReadLink": ParagraphStyle(
-                "ReadLink", parent=base["Normal"], fontName="Helvetica", fontSize=6.8, leading=8.5,
+                "ReadLink", parent=base["Normal"], fontName="Helvetica-Bold", fontSize=8, leading=10,
                 textColor=ACCENT_BLUE, spaceAfter=1,
             ),
         }
