@@ -12,7 +12,7 @@ from typing import List
 from config import Settings, get_settings
 from processing import NewsAnalyzer, NewsDeduplicator, NewsFilter, NewsRanker
 from reporting import ReportFormatter, WeeklyExpressPDFGenerator, WhatsAppReportSender
-from scrapers import BseAnnouncementsScraper, NseAnnouncementsScraper, RawArticle, RssNewsScraper
+from scrapers import BseAnnouncementsScraper, IpoScraper, NseAnnouncementsScraper, RawArticle, RssNewsScraper
 from storage import StockPulseDB
 
 
@@ -147,11 +147,13 @@ def run_weekly_express(
         db.save_articles(analyzed, selected_urls=set(), report_date=None)
         stories = db.get_weekly_stories(days=7, limit=28)
 
+    ipo_data = IpoScraper(settings).fetch()
+
     now_ist = datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)
     date_iso = now_ist.strftime("%Y-%m-%d")
     pdf_path = save_report_path or (Path(__file__).resolve().parent.parent / "reports" / f"The_Weekly_Express_{date_iso}.pdf")
 
-    WeeklyExpressPDFGenerator().generate(stories, pdf_path)
+    WeeklyExpressPDFGenerator().generate(stories, pdf_path, ipo_data=ipo_data)
     logger.info("Generated The Weekly Express PDF (%d stories): %s", len(stories), pdf_path)
 
     if dry_run:

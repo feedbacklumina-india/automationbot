@@ -67,6 +67,7 @@ class WeeklyExpressPDFGenerator:
         output_path: Path,
         edition_dt: datetime | None = None,
         fetch_images: bool = True,
+        ipo_data: Dict[str, List[dict]] | None = None,
     ) -> Path:
         output_path.parent.mkdir(parents=True, exist_ok=True)
         ist = timezone(timedelta(hours=5, minutes=30))
@@ -133,6 +134,11 @@ class WeeklyExpressPDFGenerator:
         doc.addPageTemplates([
             PageTemplate(id="FrontPage", frames=front_frames, onPage=draw_page_chrome),
             PageTemplate(id="InnerPage", frames=inner_frames, onPage=draw_page_chrome),
+            PageTemplate(
+                id="IpoPage",
+                frames=[Frame(margin, margin + 7 * mm, usable_w, inner_h, id="ipo_full", topPadding=0, bottomPadding=0, leftPadding=0, rightPadding=0)],
+                onPage=draw_page_chrome,
+            ),
         ])
 
         styles = self._build_styles()
@@ -379,6 +385,86 @@ class WeeklyExpressPDFGenerator:
 
             for item in items:
                 flowables.extend(self._render_article_block(item, styles, image_cache, col2_w - 6))
+
+        # === 6. DEDICATED FINAL PAGE: IPO WATCH & ANALYSIS ===
+        if ipo_data and (ipo_data.get("issues") or ipo_data.get("news")):
+            flowables.append(NextPageTemplate("IpoPage"))
+            flowables.append(FrameBreak())
+            flowables.append(HRFlowable(width="100%", thickness=2.0, color=ACCENT_RED, spaceBefore=2, spaceAfter=3))
+            flowables.append(Paragraph("IPO WATCH & ANALYSIS - UPCOMING & ACTIVE ISSUES", styles["SectionHeader"]))
+            flowables.append(Paragraph("Primary Market Tracker | Price Bands, Dates, GMP & Key Takeaways", styles["SectionSub"]))
+            flowables.append(HRFlowable(width="100%", thickness=0.6, color=INK, spaceBefore=2, spaceAfter=6))
+
+            issues = ipo_data.get("issues", [])
+            if issues:
+                table_rows = [[
+                    Paragraph("<b>COMPANY</b>", styles["ArticleKicker"]),
+                    Paragraph("<b>SERIES</b>", styles["ArticleKicker"]),
+                    Paragraph("<b>PRICE BAND</b>", styles["ArticleKicker"]),
+                    Paragraph("<b>OPEN - CLOSE DATES</b>", styles["ArticleKicker"]),
+                    Paragraph("<b>STATUS</b>", styles["ArticleKicker"]),
+                ]]
+                for iss in issues:
+                    table_rows.append([
+                        Paragraph(self._pdf_safe(iss.get("company", "")), styles["ArticleBody"]),
+                        Paragraph(self._pdf_safe(iss.get("series", "EQ")), styles["MetaTiny"]),
+                        Paragraph(self._pdf_safe(iss.get("price_band", "TBA")), styles["ArticleBody"]),
+                        Paragraph(self._pdf_safe(iss.get("dates", "TBA")), styles["MetaTiny"]),
+                        Paragraph(f"<b>{self._pdf_safe(iss.get('status', 'Upcoming'))}</b>", styles["MetaTiny"]),
+                    ])
+                ipo_tbl = Table(
+                    table_rows,
+                    colWidths=[usable_w * 0.34, usable_w * 0.10, usable_w * 0.18, usable_w * 0.24, usable_w * 0.14],
+                )
+                ipo_tbl.setStyle(TableStyle([
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#F3F4F6")),
+                    ("GRID", (0, 0), (-1, -1), 0.5, RULE_LIGHT),
+                    ("BOX", (0, 0), (-1, -1), 0.8, INK),
+                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                    ("TOPPADDING", (0, 0), (-1, -1), 4),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 5),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+                ]))
+                flowables.append(ipo_tbl)
+                flowables.append(Spacer(1, 8))
+
+            ipo_news = ipo_data.get("news", [])
+            if ipo_news:
+                flowables.append(Paragraph("RECENT IPO NEWS, GMP & ANALYST BUZZ", styles["KickerRed"]))
+                flowables.append(Spacer(1, 3))
+                for n in ipo_news:
+                    n_title = self._pdf_safe(n.get("title", ""))
+                    n_src = self._pdf_safe(n.get("source", "Market Wire"))
+                    n_dt = self._pdf_safe(self._format_ist_dt(n.get("published")))
+                    n_url = str(n.get("url", ""))
+                    flowables.append(Paragraph(f"<b>{n_title}</b>", styles["ArticleHeadline"]))
+                    flowables.append(Paragraph(f"From: <b>{n_src}</b> | {n_dt}", styles["MetaTiny"]))
+                    if n_url:
+                        flowables.append(Paragraph(f'<a href="{escape(n_url)}" color="#1E3A8A"><u>Read IPO Analysis &amp; Details >></u></a>', styles["ReadLink"]))
+                    flowables.append(HRFlowable(width="100%", thickness=0.4, color=RULE_LIGHT, spaceBefore=2, spaceAfter=4))
+
+            flowables.append(Spacer(1, 6))
+            flowables.append(
+                Table(
+                    [[Paragraph(
+                        "<b>IPO INVESTOR CHECKLIST:</b>  1) Compare P/E vs listed peers  |  "
+                        "2) Check Offer-for-Sale (OFS) vs Fresh Issue ratio  |  "
+                        "3) Track QIB/Anchor subscription on Day 3  |  "
+                        "4) Never rely on Grey Market Premium (GMP) alone.",
+                        styles["IndexBox"],
+                    )]],
+                    colWidths=[usable_w],
+                    style=TableStyle([
+                        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#FEF2F2")),
+                        ("BOX", (0, 0), (-1, -1), 0.7, ACCENT_RED),
+                        ("TOPPADDING", (0, 0), (-1, -1), 5),
+                        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+                        ("LEFTPADDING", (0, 0), (-1, -1), 6),
+                        ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+                    ]),
+                )
+            )
 
         doc.build(flowables)
         return output_path
