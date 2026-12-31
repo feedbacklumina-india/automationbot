@@ -195,6 +195,17 @@ def run_market_close(
         return 1
 
     recent_articles = db.get_weekly_stories(days=2, limit=100)
+    # Also fetch live NSE corporate announcements so movers get real-time filing reasons
+    try:
+        live_nse = NseAnnouncementsScraper(settings).fetch()
+        for art in live_nse:
+            recent_articles.append({
+                "title": art.title,
+                "company": art.company_hint,
+                "explanation": art.summary,
+            })
+    except Exception:
+        pass
     MarketMoversScraper.attach_reasons(gainers, recent_articles)
     MarketMoversScraper.attach_reasons(losers, recent_articles)
 

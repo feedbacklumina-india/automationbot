@@ -136,13 +136,25 @@ class ReportFormatter:
         date_str = self._ist_date_string(report_dt)
         messages: List[str] = []
 
-        # 1. Market Close Index Header
+        # 1. Market Close Index & Sectoral Header
+        headline_names = {"NIFTY 50", "NIFTY BANK", "NIFTY MIDCAP 100", "INDIA VIX"}
         idx_lines = [f"🔔 *MARKET CLOSE WRAP* • {date_str}", ""]
+        sectoral = []
         if indices:
             for idx in indices:
-                arrow = "🟢" if idx["pchange"] >= 0 else "🔴"
-                sign = "+" if idx["pchange"] >= 0 else ""
-                idx_lines.append(f"{arrow} *{idx['name']}*: {idx['last']:,.2f} ({sign}{idx['pchange']:.2f}%)")
+                if idx["name"] in headline_names:
+                    arrow = "🟢" if idx["pchange"] >= 0 else "🔴"
+                    sign = "+" if idx["pchange"] >= 0 else ""
+                    idx_lines.append(f"{arrow} *{idx['name']}*: {idx['last']:,.2f} ({sign}{idx['pchange']:.2f}%)")
+                else:
+                    sectoral.append(idx)
+            if sectoral:
+                sectoral_sorted = sorted(sectoral, key=lambda x: x["pchange"], reverse=True)
+                best = sectoral_sorted[0]
+                worst = sectoral_sorted[-1]
+                idx_lines.append("")
+                idx_lines.append(f"🏆 *Top Sector:* {best['name']} ({'+' if best['pchange'] >= 0 else ''}{best['pchange']:.2f}%)")
+                idx_lines.append(f"🔻 *Weak Sector:* {worst['name']} ({'+' if worst['pchange'] >= 0 else ''}{worst['pchange']:.2f}%)")
         else:
             idx_lines.append("📊 NSE Cash Market Closing Movers")
         messages.append("\n".join(idx_lines))

@@ -65,10 +65,10 @@ class MarketMoversScraper:
         resp.raise_for_status()
         payload = resp.json()
 
-        # NSE returns buckets like {"NIFTY": {"data": [...]}, "allSec": {"data": [...]}}
+        # NSE returns buckets like {"NIFTY": {"data": [...]}, "FOSec": {"data": [...]}, "allSec": {"data": [...]}}
         rows: List[dict] = []
         if isinstance(payload, dict):
-            for key in ("allSec", "NIFTY", "FOSec", "BANKNIFTY"):
+            for key in ("FOSec", "NIFTY", "allSec", "BANKNIFTY"):
                 bucket = payload.get(key)
                 if isinstance(bucket, dict) and isinstance(bucket.get("data"), list) and bucket["data"]:
                     rows = bucket["data"]
@@ -77,25 +77,33 @@ class MarketMoversScraper:
                 rows = payload["data"]
 
         parsed: List[dict] = []
-        for item in rows[:limit]:
+        for item in rows:
             symbol = clean_html_text(str(item.get("symbol") or ""))
-            if not symbol:
+            if not symbol or "-RE" in symbol or symbol.endswith("-BE"):
                 continue
-            ltp = item.get("ltp") or item.get("lastPrice") or 0
-            pchange = item.get("perChange") or item.get("pChange") or 0
-            prev_close = item.get("prev_price") or item.get("previousClose") or 0
+            ltp = float(item.get("ltp") or item.get("lastPrice") or 0)
+            if ltp < 20.0:
+                continue
+            pchange = float(item.get("perChange") or item.get("pChange") or 0)
+            prev_close = float(item.get("prev_price") or item.get("previousClose") or 0)
             parsed.append(
                 {
                     "symbol": symbol,
-                    "ltp": float(ltp) if ltp else 0.0,
-                    "pchange": float(pchange) if pchange else 0.0,
-                    "prev_close": float(prev_close) if prev_close else 0.0,
+                    "ltp": ltp,
+                    "pchange": pchange,
+                    "prev_close": prev_close,
                 }
             )
+            if len(parsed) >= limit:
+                break
         return parsed
 
     def _fetch_key_indices(self) -> List[dict]:
-        targets = {"NIFTY 50", "NIFTY BANK", "INDIA VIX", "NIFTY MIDCAP 100"}
+        targets = {
+            "NIFTY 50", "NIFTY BANK", "INDIA VIX", "NIFTY MIDCAP 100",
+            "NIFTY IT", "NIFTY PHARMA", "NIFTY AUTO", "NIFTY METAL",
+            "NIFTY ENERGY", "NIFTY FMCG", "NIFTY PSU BANK", "NIFTY REALTY",
+        }
         results: List[dict] = []
         try:
             resp = self.session.get(self.INDICES_URL, timeout=self.settings.request_timeout)
