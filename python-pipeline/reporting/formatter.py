@@ -124,3 +124,48 @@ class ReportFormatter:
                 metadata,
             )
         return f"\n\n{self.DIVIDER}\n\n".join(messages), metadata
+
+    def format_market_close_messages(
+        self,
+        gainers: List[dict],
+        losers: List[dict],
+        indices: List[dict],
+        report_dt: datetime | None = None,
+    ) -> List[str]:
+        """Format post-market Top 10 Gainers, Top 10 Losers, and Index summary into 3 WhatsApp messages."""
+        date_str = self._ist_date_string(report_dt)
+        messages: List[str] = []
+
+        # 1. Market Close Index Header
+        idx_lines = [f"🔔 *MARKET CLOSE WRAP* • {date_str}", ""]
+        if indices:
+            for idx in indices:
+                arrow = "🟢" if idx["pchange"] >= 0 else "🔴"
+                sign = "+" if idx["pchange"] >= 0 else ""
+                idx_lines.append(f"{arrow} *{idx['name']}*: {idx['last']:,.2f} ({sign}{idx['pchange']:.2f}%)")
+        else:
+            idx_lines.append("📊 NSE Cash Market Closing Movers")
+        messages.append("\n".join(idx_lines))
+
+        # 2. Top 10 Gainers
+        if gainers:
+            g_lines = ["🚀 *TOP 10 GAINERS (NSE)*", ""]
+            for i, g in enumerate(gainers[:10], start=1):
+                g_lines.append(
+                    f"*{i}. {g['symbol']}* • ₹{g['ltp']:,.2f} (*+{g['pchange']:.2f}%*)\n"
+                    f"💡 _{g.get('reason', 'Broad buying interest.')}_"
+                )
+            messages.append("\n".join(g_lines))
+
+        # 3. Top 10 Losers
+        if losers:
+            l_lines = ["📉 *TOP 10 LOSERS (NSE)*", ""]
+            for i, lo in enumerate(losers[:10], start=1):
+                l_lines.append(
+                    f"*{i}. {lo['symbol']}* • ₹{lo['ltp']:,.2f} (*{lo['pchange']:.2f}%*)\n"
+                    f"💡 _{lo.get('reason', 'Profit-booking / selling pressure.')}_"
+                )
+            l_lines.append("\n⚠️ _Info only, not investment advice._")
+            messages.append("\n".join(l_lines))
+
+        return messages

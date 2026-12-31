@@ -12,7 +12,14 @@ from typing import List
 from config import Settings, get_settings
 from processing import NewsAnalyzer, NewsDeduplicator, NewsFilter, NewsRanker
 from reporting import ReportFormatter, WeeklyExpressPDFGenerator, WhatsAppReportSender
-from scrapers import BseAnnouncementsScraper, IpoScraper, NseAnnouncementsScraper, RawArticle, RssNewsScraper
+from scrapers import (
+    BseAnnouncementsScraper,
+    IpoScraper,
+    MarketMoversScraper,
+    NseAnnouncementsScraper,
+    RawArticle,
+    RssNewsScraper,
+)
 from storage import StockPulseDB
 
 
@@ -171,10 +178,49 @@ def run_weekly_express(
     return 0
 
 
+def run_market_close(
+    settings: Settings,
+    dry_run: bool = False,
+) -> int:
+    logger = logging.getLogger("stockpulse.market_close")
+    db = StockPulseDB(settings.db_path)
+
+    movers_data = MarketMoversScraper(settings).fetch()
+    gainers = movers_data.get("gainers", [])
+    losers = movers_data.get("losers", [])
+    indices = movers_data.get("indices", [])
+
+    if not gainers and not losers:
+        logger.warning("No market movers data returned from NSE.")
+        return 1
+
+    recent_articles = db.get_weekly_stories(days=2, limit=100)
+    MarketMoversScraper.attach_reasons(gainers, recent_articles)
+    MarketMoversScraper.attach_reasons(losers, recent_articles)
+
+    messages = ReportFormatter().format_market_close_messages(gainers, losers, indices)
+    now_ist = datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)
+    date_iso = now_ist.strftime("%Y-%m-%d")
+
+    if dry_run:
+        preview = "\n\n".join(f"--- [Message {i}/{len(messages)}] ---\n{m}" for i, m in enumerate(messages, 1))
+        try:
+            print(preview)
+        except UnicodeEncodeError:
+            sys.stdout.buffer.write((preview + "\n").encode("utf-8"))
+        return 0
+
+    sender = WhatsAppReportSender(settings)
+    sender.send_report(report_text="\n\n".join(messages), report_date=date_iso, messages=messages)
+    logger.info("Sent Market Close Top 10 Gainers & Losers (%d messages).", len(messages))
+    return 0
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="StockPulse Indian Stock Market WhatsApp Bot Pipeline")
     parser.add_argument("--dry-run", action="store_true", help="Run full pipeline and print report without sending")
     parser.add_argument("--weekly", action="store_true", help="Generate and send The Weekly Express Sunday PDF")
+    parser.add_argument("--market-close", action="store_true", help="Send post-market Top 10 Gainers & Losers")
     parser.add_argument("--skip-nse", action="store_true", help="Skip NSE India scraper")
     parser.add_argument("--skip-bse", action="store_true", help="Skip BSE India scraper")
     parser.add_argument("--output", type=Path, default=None, help="Optional path to save generated report text or PDF")
@@ -192,6 +238,11 @@ if __name__ == "__main__":
             skip_nse=args.skip_nse,
             skip_bse=args.skip_bse,
             save_report_path=args.output,
+        )
+    elif args.market_close:
+        exit_code = run_market_close(
+            settings=cfg,
+            dry_run=args.dry_run or cfg.dry_run,
         )
     else:
         exit_code = run_pipeline(

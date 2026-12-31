@@ -113,6 +113,14 @@ class TelegramController {
         return;
       }
 
+      // Mon-Fri 3:45 PM IST -> Market Close Top 10 Gainers & Losers
+      const closeKey = `close_${dateKey}`;
+      if (dayOfWeek >= 1 && dayOfWeek <= 5 && hour === 15 && minute === 45 && this.lastAutoSlotKey !== closeKey) {
+        this.lastAutoSlotKey = closeKey;
+        this._executeMarketClose({ chatId: this.allowedChatId || null, triggerLabel: "Market Close 3:45 PM IST" });
+        return;
+      }
+
       const slotKey = `${dateKey}_${hour}`;
       if (AUTO_IST_HOURS.has(hour) && minute === 0 && this.lastAutoSlotKey !== slotKey) {
         this.lastAutoSlotKey = slotKey;
@@ -157,9 +165,10 @@ class TelegramController {
         ],
         [
           { text: "📰 Weekly Express PDF", callback_data: "cb:weekly_pdf" },
-          { text: "📊 Bot Status", callback_data: "cb:status" },
+          { text: "📉 Market Close (Top 10)", callback_data: "cb:market_close" },
         ],
         [
+          { text: "📊 Bot Status", callback_data: "cb:status" },
           { text: autoLabel, callback_data: "cb:toggle_auto" },
         ],
       ],
@@ -265,6 +274,47 @@ class TelegramController {
         return;
       }
       await this._executeWeeklyPdf({ chatId, triggerLabel: "Telegram Weekly PDF" });
+      return;
+    }
+
+    if (action === "cb:market_close") {
+      if (!this.whatsappManager.isConnected) {
+        await this._sendMenu(chatId, "🔴 WhatsApp is not connected yet. Check your terminal/QR status.");
+        return;
+      }
+      await this._executeMarketClose({ chatId, triggerLabel: "Telegram Market Close" });
+    }
+  }
+
+  async _executeMarketClose({ chatId, triggerLabel }) {
+    if (this.isPipelineBusy) {
+      if (chatId) {
+        await this._tgCall("sendMessage", { chat_id: chatId, text: "⏳ Already running a task. Please wait a few seconds." });
+      }
+      return;
+    }
+    this.isPipelineBusy = true;
+    if (chatId) {
+      await this._tgCall("sendMessage", { chat_id: chatId, text: "📉 Fetching NSE Top 10 Gainers, Top 10 Losers & reasons..." });
+    }
+    try {
+      const pyExe = this._resolvePythonExecutable();
+      const result = await this._runCommand(pyExe, ["main.py", "--market-close"], config.pythonPipelineDir);
+      const timeTag = new Date().toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" });
+      if (result.code !== 0) {
+        this.lastRunSummary = `❌ Market Close failed (${triggerLabel} @ ${timeTag})`;
+        if (chatId) {
+          const snippet = (result.stderr || result.stdout || "Unknown error").slice(-500);
+          await this._sendMenu(chatId, `❌ Market Close failed:\n\`${snippet}\``);
+        }
+        return;
+      }
+      this.lastRunSummary = `✅ Sent Market Close Top 10 (${triggerLabel} @ ${timeTag})`;
+      if (chatId) {
+        await this._sendMenu(chatId, "✅ *Market Close Top 10 Gainers & Losers* sent to *BULLS* on WhatsApp!");
+      }
+    } finally {
+      this.isPipelineBusy = false;
     }
   }
 
