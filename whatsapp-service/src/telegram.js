@@ -156,29 +156,31 @@ class TelegramController {
   }
 
   _menuKeyboard() {
-    const autoLabel = this.autoEnabled ? "⏸️ Auto (9AM-7PM): ON" : "▶️ Auto (9AM-7PM): OFF";
+    const autoLabel = this.autoEnabled ? "🟢 Auto: ON" : "🔴 Auto: OFF";
     return {
       inline_keyboard: [
         [
-          { text: "🚀 Send News to BULLS", callback_data: "cb:send" },
-          { text: "👀 Preview News", callback_data: "cb:preview" },
+          { text: "🚀 Send News", callback_data: "cb:send" },
+          { text: "👀 Preview", callback_data: "cb:preview" },
         ],
         [
-          { text: "📰 Weekly Express PDF", callback_data: "cb:weekly_pdf" },
-          { text: "📉 Market Close (Top 10)", callback_data: "cb:market_close" },
+          { text: "📰 Weekly PDF", callback_data: "cb:weekly_pdf" },
+          { text: "📉 Market Close", callback_data: "cb:market_close" },
         ],
         [
-          { text: "📊 Bot Status", callback_data: "cb:status" },
           { text: autoLabel, callback_data: "cb:toggle_auto" },
+          { text: "📊 Status", callback_data: "cb:status" },
         ],
       ],
     };
   }
 
-  async _sendMenu(chatId, text = "⚡ *StockPulse Remote Control*\nTap an action below:") {
+  async _sendMenu(chatId, text = null) {
+    const autoBadge = this.autoEnabled ? "🟢 *ON* (2h News + 3:45 PM Close + Sun PDF)" : "🔴 *OFF* (Manual only)";
+    const body = text || `⚡ *StockPulse Control*\nAuto: ${autoBadge}`;
     await this._tgCall("sendMessage", {
       chat_id: chatId,
-      text,
+      text: body,
       parse_mode: "Markdown",
       reply_markup: this._menuKeyboard(),
     });
